@@ -8,6 +8,15 @@ tailnet e saber a senha do painel. Não é preciso abrir portas no roteador.
 celular / notebook ──(Tailscale, HTTPS)──► computador da quadra ──► 127.0.0.1:8000
 ```
 
+## Atalho no Windows
+
+1. Dê dois cliques em `iniciar-windows.bat`: instala o que faltar, pede para criar a senha,
+   inicia o servidor e abre o painel. Nas próximas vezes, só inicia.
+2. Com ele aberto, dê dois cliques em `publicar-tailscale-windows.bat`: instala o Tailscale
+   se faltar, pede o login e publica o painel.
+
+Depois siga para o [passo 5](#5-acessar). Os passos 1 a 4 fazem o mesmo manualmente.
+
 ## 1. Instalar o projeto
 
 No computador que vai ficar ligado, na pasta do projeto (Python 3.10+):

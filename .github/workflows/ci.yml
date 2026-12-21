@@ -24,3 +24,41 @@ jobs:
         run: python -m ruff check src tests
       - name: Testes
         run: python -m pytest -q
+
+  atalhos-windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sem senha, o atalho do Tailscale recusa publicar
+        shell: pwsh
+        env: { BR_SEM_NAVEGADOR: "1" }
+        run: |
+          $out = cmd /c publicar-tailscale-windows.bat | Out-String
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 1 -or $out -notmatch "nao tem senha") { throw "deveria recusar" }
+          exit 0
+      - name: iniciar-windows.bat instala e sobe o painel com senha
+        shell: pwsh
+        env: { BR_SEM_NAVEGADOR: "1", PYTHONPATH: src }
+        run: |
+          # so a senha e interativa: cria antes, com o mesmo codigo do programa
+          python -c "from beach_referee.api.auth import AuthManager; AuthManager('data').set_password('senha-de-teste')"
+          $env:PYTHONPATH = ""
+          $p = Start-Process cmd -ArgumentList "/c","iniciar-windows.bat" -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          $ok = $false
+          foreach ($i in 1..80) {
+            Start-Sleep 3
+            try { Invoke-RestMethod http://127.0.0.1:8000/api/health; $ok = $true; break } catch {}
+            if ($p.HasExited) { break }
+          }
+          Get-Content out.txt, err.txt
+          if (-not $ok) { throw "o painel nao subiu" }
+          $r = Invoke-WebRequest http://127.0.0.1:8000/api/settings -SkipHttpErrorCheck
+          if ($r.StatusCode -ne 401) { throw "deveria pedir senha" }
+          taskkill /T /F /PID $p.Id
+          exit 0

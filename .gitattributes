@@ -1,0 +1,2 @@
+# .bat precisa de CRLF tambem no ZIP baixado do GitHub
+*.bat -text

@@ -90,6 +90,8 @@ lateral da quadra, processamento **100% local** e **sem APIs pagas de IA**.
 
 ## Como executar
 
+**Windows:** dê dois cliques em `iniciar-windows.bat`. Para os outros sistemas, ou manualmente:
+
 Requisitos: Python 3.10+ (Windows, Linux ou macOS; também roda no GitHub Codespaces).
 
 ```bash
