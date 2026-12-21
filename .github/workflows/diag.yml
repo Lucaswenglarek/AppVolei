@@ -1,0 +1,33 @@
+name: diag
+on:
+  push:
+    paths: [".github/workflows/diag.yml"]
+jobs:
+  h264:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install -q opencv-python-headless numpy av
+      - shell: python
+        env: { OPENCV_LOG_LEVEL: DEBUG, OPENCV_VIDEOIO_DEBUG: "1", PYTHONIOENCODING: utf-8 }
+        run: |
+          import cv2, numpy as np, os, threading, time
+          print("R", cv2.__version__, [cv2.videoio_registry.getBackendName(b) for b in cv2.videoio_registry.getWriterBackends()], flush=True)
+          print("R mf dlls", [os.path.exists(r"C:\Windows\System32\\"+d) for d in ("mfplat.dll","mfh264enc.dll")], flush=True)
+          img = np.random.randint(0,255,(720,1280,3),np.uint8)
+          def go(api, cc, tag):
+              p=f"t{tag}.mp4"
+              try:
+                  w=cv2.VideoWriter(p, api, cv2.VideoWriter_fourcc(*cc), 30.0, (1280,720)); ok=w.isOpened()
+                  t=time.time()
+                  if ok:
+                      for i in range(60): w.write(np.roll(img,i*4,1))
+                  w.release()
+                  print("R", tag, api, cc, ok, os.path.exists(p) and os.path.getsize(p), round(time.time()-t,2), flush=True)
+              except Exception as e: print("R", tag, repr(e), flush=True)
+          go(cv2.CAP_MSMF,"H264","main"); go(cv2.CAP_MSMF,"avc1","avc1"); go(cv2.CAP_FFMPEG,"avc1","ff")
+          t=threading.Thread(target=go,args=(cv2.CAP_MSMF,"H264","thread")); t.start(); t.join()
+          import av
+          print("R av", av.__version__, [c for c in ("libx264","libopenh264","h264_mf") if c in av.codecs_available], flush=True)
