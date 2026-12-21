@@ -1,0 +1,80 @@
+"""API da senha de acesso (Fase 6)."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel
+
+from beach_referee.api.auth import COOKIE, SESSION_DAYS, AuthError
+from beach_referee.api.deps import core
+
+router = APIRouter(prefix="/api/auth", tags=["acesso"])
+
+
+def _client(request: Request) -> str:
+    return request.client.host if request.client else "?"
+
+
+def _set_cookie(resp: Response, token: str) -> None:
+    resp.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="strict", path="/")
+
+
+@router.get("/status")
+def status(request: Request):
+    auth = core(request).auth
+    return {**auth.status(), "logged_in": auth.check_token(request.cookies.get(COOKIE))}
+
+
+class LoginIn(BaseModel):
+    password: str
+
+
+@router.post("/login")
+def login(body: LoginIn, request: Request, response: Response):
+    try:
+        token = core(request).auth.login(_client(request), body.password)
+    except AuthError as e:
+        raise HTTPException(401, str(e)) from e
+    _set_cookie(response, token)
+    return {"ok": True}
+
+
+@router.post("/logout")
+def logout(response: Response):
+    response.delete_cookie(COOKIE, path="/")
+    return {"ok": True}
+
+
+class PasswordIn(BaseModel):
+    current: str = ""
+    new: str
+
+
+@router.put("/password")
+def set_password(body: PasswordIn, request: Request, response: Response):
+    """Define ou troca a senha. Trocar exige a senha atual; todas as outras sessões caem."""
+    auth = core(request).auth
+    if auth.enabled and not auth.verify(body.current):
+        raise HTTPException(403, "Senha atual incorreta")
+    try:
+        auth.set_password(body.new)
+    except AuthError as e:
+        raise HTTPException(422, str(e)) from e
+    _set_cookie(response, auth.issue_token())  # quem trocou continua dentro
+    return auth.status()
+
+
+class RemoveIn(BaseModel):
+    current: str
+
+
+@router.post("/password/remove")
+def remove_password(body: RemoveIn, request: Request, response: Response):
+    auth = core(request).auth
+    if not auth.enabled:
+        return auth.status()
+    if not auth.verify(body.current):
+        raise HTTPException(403, "Senha atual incorreta")
+    auth.clear()
+    response.delete_cookie(COOKIE, path="/")
+    return auth.status()

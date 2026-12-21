@@ -1,0 +1,22 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Dados locais (configurações de quadra, partidas, gravações)
+data/
+recordings/
+*.mp4
+*.avi
+!tests/fixtures/*.mp4
+
+# Segredos e artefatos locais
+auth.json
+.env
+*.jpgs
+venv/
+
