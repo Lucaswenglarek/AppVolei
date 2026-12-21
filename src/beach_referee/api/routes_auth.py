@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from beach_referee.api.auth import COOKIE, SESSION_DAYS, AuthError, match_code
-from beach_referee.api.deps import core
+from beach_referee.api.deps import access_scope, core, from_internet
 
 router = APIRouter(prefix="/api/auth", tags=["acesso"])
 
@@ -24,7 +24,7 @@ def _set_cookie(request: Request, resp: Response, token: str) -> None:
 @router.get("/status")
 def status(request: Request):
     st = core(request)
-    scope = st.access(request.cookies.get(COOKIE))
+    scope = access_scope(request)
     return {**st.auth.status(), "logged_in": scope is not None, "scope": scope,
             "match_code": match_code(st.match_id) if scope and st.match_id else None}
 
@@ -36,8 +36,11 @@ class LoginIn(BaseModel):
 
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response):
+    st = core(request)
+    if from_internet(request) and not body.code and not st.auth.strong:
+        raise HTTPException(403, "Pela internet, a senha do painel precisa de 12 caracteres ou mais. "
+                                 "Troque-a no computador, em Configurações, ou entre com o ID da partida")
     try:
-        st = core(request)
         token = st.auth.login(_client(request), body.password, st.match_id, body.code)
     except AuthError as e:
         raise HTTPException(401, str(e)) from e

@@ -8,13 +8,17 @@
   chave e encerra todas as sessões abertas.
 - Senha da partida (opcional): dá acesso só à partida em andamento (filmar, acompanhar,
   marcar e revisar pontos). Vale até trocar de partida, trocar a senha ou removê-la.
-- Tentativas erradas: depois de 5 em 1 minuto, o endereço espera 60 s.
+- Tentativas erradas: depois de 5 em 1 minuto, o endereço espera 60 s; muitas erradas
+  somando todos os endereços travam novas entradas por 60 s (quem já entrou não é afetado).
+- Pela internet (Tailscale Funnel): sem senha ninguém entra, e a senha do painel só vale com
+  12 caracteres ou mais.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import re
 import secrets
 import threading
@@ -30,7 +34,10 @@ SESSION_DAYS = 30
 MATCH_SESSION_DAYS = 2
 ITERATIONS = 240_000
 MIN_LENGTH = 6
+INTERNET_MIN_LENGTH = 12
 MAX_FAILS = 5
+MAX_FAILS_ALL = 60  # somando todos os endereços
+MAX_CLIENTS = 5000
 FAIL_WINDOW_S = 60.0
 LOCK_S = 60.0
 
@@ -78,12 +85,19 @@ class AuthManager:
         self._lock = threading.Lock()
         self._fails: dict[str, deque[float]] = defaultdict(deque)
         self._locked_until: dict[str, float] = {}
+        self._all_fails: deque[float] = deque()
+        self._login_lock = threading.Lock()  # uma conferência por vez: sem tentativas em paralelo
         self._data: dict[str, Any] = read_json(self.path) or {}
 
     # ------------------------------------------------------------- senha
     @property
     def enabled(self) -> bool:
         return bool(self._data.get("password_hash"))
+
+    @property
+    def strong(self) -> bool:
+        """Senha do painel longa o bastante para o acesso pela internet."""
+        return bool(self._data.get("strong"))
 
     @staticmethod
     def _hash(password: str, salt: bytes, iterations: int) -> str:
@@ -111,6 +125,7 @@ class AuthManager:
                 "password_hash": self._hash(password, salt, ITERATIONS),
                 "salt": salt.hex(),
                 "iterations": ITERATIONS,
+                "strong": len(password) >= INTERNET_MIN_LENGTH,
                 "secret": secrets.token_hex(32),  # nova chave: sessões antigas caem
                 "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
             }
@@ -198,7 +213,33 @@ class AuthManager:
         until = self._locked_until.get(client, 0.0)
         return max(0, int(until - time.monotonic() + 0.999))
 
+    @staticmethod
+    def _client_key(client: str) -> str:
+        """Em IPv6 cada pessoa controla uma faixa /64 inteira: conta como um endereço só."""
+        try:
+            ip = ipaddress.ip_address(client)
+        except ValueError:
+            return client
+        if ip.version == 6:
+            if ip.ipv4_mapped:
+                return str(ip.ipv4_mapped)
+            return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+        return client
+
+    def _prune(self, now: float) -> None:
+        while self._all_fails and now - self._all_fails[0] > FAIL_WINDOW_S:
+            self._all_fails.popleft()
+        if len(self._fails) + len(self._locked_until) > MAX_CLIENTS:
+            for k in [k for k, q in self._fails.items() if not q or now - q[-1] > FAIL_WINDOW_S]:
+                del self._fails[k]
+            for k in [k for k, t in self._locked_until.items() if t < now]:
+                del self._locked_until[k]
+
     def login(self, client: str, password: str, match_id: str | None = None, code: str = "") -> str:
+        with self._login_lock:
+            return self._login(self._client_key(client), password, match_id, code)
+
+    def _login(self, client: str, password: str, match_id: str | None = None, code: str = "") -> str:
         """Confere a senha e devolve o token da sessão. Erro: AuthError (com espera).
 
         Com `code` (ID da partida) vale a senha da partida; sem ele, a do painel."""
@@ -207,6 +248,10 @@ class AuthManager:
         wait = self.wait_seconds(client)
         if wait:
             raise AuthError(f"Muitas tentativas. Tente de novo em {wait} s")
+        now = time.monotonic()
+        self._prune(now)
+        if len(self._all_fails) >= MAX_FAILS_ALL:
+            raise AuthError("Muitas tentativas erradas no painel. Tente de novo em 1 minuto")
         code = code.strip().upper()
         if not code and self.verify(password):
             self._fails.pop(client, None)
@@ -215,7 +260,7 @@ class AuthManager:
             self._fails.pop(client, None)
             return self._issue(self._data["match"]["secret"], MATCH_SESSION_DAYS)
         wrong = "ID ou senha da partida incorretos" if code else "Senha incorreta"
-        now = time.monotonic()
+        self._all_fails.append(now)
         q = self._fails[client]
         q.append(now)
         while q and now - q[0] > FAIL_WINDOW_S:

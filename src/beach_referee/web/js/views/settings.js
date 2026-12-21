@@ -53,7 +53,7 @@ export async function render(el) {
         <form id="pwf" class="stack">
           <div class="fields">
             <div id="cur-wrap"><label for="cur">Senha atual</label><input id="cur" type="password" autocomplete="current-password"></div>
-            <div><label for="npw">Nova senha</label><input id="npw" type="password" autocomplete="new-password" minlength="6"></div>
+            <div><label for="npw">Nova senha (12 ou mais para usar pela internet)</label><input id="npw" type="password" autocomplete="new-password" minlength="6"></div>
             <div><label for="npw2">Repita a nova senha</label><input id="npw2" type="password" autocomplete="new-password" minlength="6"></div>
           </div>
           <div class="row"><button class="primary" type="submit" id="pw-save"></button>

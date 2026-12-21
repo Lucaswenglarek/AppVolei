@@ -24,7 +24,8 @@ aplicativo de câmera do celular e envie o vídeo em **Validação** depois.
 
 Quem entra pelo ID não acessa configurações, histórico, vídeos nem outras partidas, e perde o
 acesso quando outra partida começa ou a senha muda. As três opções usam a mesma senha: quem
-assiste também pode abrir o placar e marcar pontos. O aparelho precisa alcançar o endereço pelo
-Tailscale (mesma conta ou computador compartilhado).
+assiste também pode abrir o placar e marcar pontos. O aparelho precisa alcançar o endereço:
+pelo Tailscale (mesma conta ou computador compartilhado) ou com o
+[Funnel](TAILSCALE.md#abrir-para-qualquer-celular-funnel) ligado.
 
 Só há uma partida em andamento e um celular filmando por vez: se outro começar, ele assume.

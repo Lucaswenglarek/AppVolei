@@ -80,10 +80,30 @@ a senha. A senha é uma só para todos; não há usuários separados.
 - Para tirar do ar: `tailscale serve reset` (remove tudo o que este computador publica com
   o Serve).
 
-## Não use o Funnel
+## Abrir para qualquer celular (Funnel)
 
-`tailscale funnel` publica o painel para a internet inteira. A senha seria a única barreira
-e o painel não foi feito para isso.
+Com o Funnel, o mesmo endereço abre em qualquer aparelho, **sem instalar o Tailscale**. Só o
+computador do servidor continua com ele. Em troca, a tela de login fica visível para a internet
+inteira e o vídeo passa pelos servidores do Tailscale, que limitam a banda.
+
+1. Atualize o projeto e troque a senha do painel por uma de **12 caracteres ou mais** (no
+   computador, em *Configurações*). Pela internet, uma senha menor não entra.
+2. Publique:
+
+```bash
+tailscale funnel --bg 8000
+```
+
+Para voltar a ser só da sua rede Tailscale:
+
+```bash
+tailscale funnel --https=443 off
+tailscale serve --bg 8000
+```
+
+O que protege o painel aberto: sem senha definida, nada responde pela internet; 5 erros em
+1 minuto bloqueiam o endereço por 60 s; muitos erros somados travam novas entradas por alguns
+instantes; quem entra pelo ID só alcança a partida em andamento. Deixe ligado só quando precisar.
 
 ## Problemas comuns
 

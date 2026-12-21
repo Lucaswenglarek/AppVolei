@@ -27,14 +27,16 @@ from beach_referee.api import (
     routes_validation,
     routes_vision,
 )
-from beach_referee.api.auth import COOKIE, PUBLIC_PATHS, match_allows
-from beach_referee.api.deps import core
+from beach_referee.api.auth import PUBLIC_PATHS, match_allows
+from beach_referee.api.deps import access_scope, core
 from beach_referee.api.state import AppState
 from beach_referee.video import CameraConfig, VideoSource, create_source
 
 log = logging.getLogger(__name__)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
+DOCS_PATHS = ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect")
+MAX_LOGIN_BYTES = 4096
 RECORDING_MODES = ("none", "record_full", "record_then_analyze")
 
 
@@ -89,12 +91,23 @@ def create_app(
         """Com senha definida, toda a API (inclusive vídeo e imagens) exige a sessão."""
         path = request.url.path
         if path.startswith("/api/") and path not in PUBLIC_PATHS:
-            scope = state.access(request.cookies.get(COOKIE))
+            scope = access_scope(request)
             if scope is None:
                 return JSONResponse({"detail": "Entre com a senha do painel", "auth": True}, status_code=401)
             if scope == "match" and not match_allows(request.method, path):
                 return JSONResponse({"detail": "A senha da partida não dá acesso a isto"}, status_code=403)
-        return await call_next(request)
+        elif path in DOCS_PATHS and access_scope(request) != "full":
+            return JSONResponse({"detail": "Entre com a senha do painel"}, status_code=401)
+        elif path == "/api/auth/login":
+            # rota aberta a qualquer um: não aceitar corpo grande nem de tamanho desconhecido
+            size = request.headers.get("content-length", "")
+            if not size.isdecimal() or int(size) > MAX_LOGIN_BYTES:
+                return JSONResponse({"detail": "Pedido inválido"}, status_code=413)
+        resp = await call_next(request)
+        resp.headers["X-Frame-Options"] = "DENY"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Referrer-Policy"] = "same-origin"
+        return resp
 
     app.include_router(routes_auth.router)
     app.include_router(routes_camera.router)
@@ -139,7 +152,7 @@ def create_app(
     async def ws(websocket: WebSocket):
         """Envia placar e status da câmera em tempo real para a interface."""
         st: AppState = websocket.app.state.core
-        if st.access(websocket.cookies.get(COOKIE)) is None:
+        if access_scope(websocket) is None:
             await websocket.close(code=4401)
             return
         await websocket.accept()
@@ -157,7 +170,7 @@ def create_app(
                     await websocket.send_json({"type": "match", "match": match, "version": last_version})
                 if now - last_camera >= 1.0:
                     last_camera = now
-                    if st.access(websocket.cookies.get(COOKIE)) is None:  # senha trocada ou partida encerrada
+                    if access_scope(websocket) is None:  # senha trocada ou partida encerrada
                         await websocket.close(code=4401)
                         return
                     await websocket.send_json({"type": "camera", "camera": st.camera.status()})

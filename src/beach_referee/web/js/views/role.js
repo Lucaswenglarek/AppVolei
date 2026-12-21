@@ -20,8 +20,8 @@ export async function render(el) {
       <section class="card invite">
         <div><span class="muted small">ID da partida</span><div class="code">${esc(code)}</div></div>
         <span class="spacer"></span><button id="share">Convidar</button>
-        <p class="small muted">${!full ? 'Para entrar, a pessoa também precisa da senha da partida e do Tailscale.'
-          : access?.enabled ? 'Envie o convite e passe a senha da partida. O outro celular também precisa do Tailscale.'
+        <p class="small muted">${!full ? 'Para entrar, a pessoa também precisa da senha da partida.'
+          : access?.enabled ? 'Envie o convite e passe a senha da partida.'
             : 'Esta partida está sem senha, então ninguém entra pelo ID. <a href="#/match">Criar senha</a>'}</p>
       </section></div>`;
   el.querySelector('#share').addEventListener('click', async () => {
