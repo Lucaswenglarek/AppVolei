@@ -3,8 +3,8 @@ import { api, attempt, esc, store, cameraLevel } from '../api.js';
 const MODE = { off: 'desligada (só mostra)', assist: 'assistida (você confirma cada ponto)', auto: 'automática (dúvidas vão para revisão)' };
 
 export async function render(el) {
-  const [presets, court, current] = await Promise.all([
-    api('/api/presets'), api('/api/court'), api('/api/match'),
+  const [presets, court, current, auth] = await Promise.all([
+    api('/api/presets'), api('/api/court'), api('/api/match'), api('/api/auth/status'),
   ]);
   if (store.match === undefined) store.match = current;
   const presetOpts = Object.entries(presets)
@@ -46,7 +46,10 @@ export async function render(el) {
         <div><label for="sd">Equipe A começa do lado</label>
           <select id="sd" name="team_a_side"><option value="left">Esquerdo (na imagem)</option><option value="right">Direito (na imagem)</option></select></div>
       </div>
-      <div class="row"><button class="primary" type="submit">Iniciar partida</button></div>
+      <div><label for="mp">Senha da partida (para outros celulares entrarem)</label>
+        ${auth.enabled ? '<input id="mp" name="password" minlength="6" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Opcional, 6 caracteres ou mais">'
+          : '<p class="small muted" style="margin:0">Para usar, crie antes a senha do painel em <a href="#/settings">Configurações</a>.</p>'}</div>
+      <div class="row"><button class="primary" type="submit">Criar partida</button></div>
     </form>`;
 
   // ---------------------------------------------------------------- partida
@@ -73,13 +76,13 @@ export async function render(el) {
           <span>${esc(m.team_a)}</span><span class="n A">${m.score.A}</span><span class="muted">×</span>
           <span class="n B">${m.score.B}</span><span>${esc(m.team_b)}</span></div>
         ${n ? `<p style="margin:0;color:var(--warn)">⚠ ${n} lance(s) aguardando sua revisão.</p>` : ''}
-        <div class="row"><a class="btn primary" href="#/match">Abrir partida</a></div>`;
+        <div class="row"><a class="btn primary" href="#/role">Filmar, assistir ou convidar</a><a class="btn" href="#/match">Abrir placar</a></div>`;
     }
     const fk = live ? `live-${m.id}` : 'none';
     if (fk !== formKey) {
       formKey = fk;
       formBox.innerHTML = live
-        ? `<details style="margin-top:12px"><summary class="muted small" style="cursor:pointer">Iniciar outra partida</summary>
+        ? `<details style="margin-top:12px"><summary class="muted small" style="cursor:pointer">Criar outra partida</summary>
             <div style="margin-top:12px">${formHtml}</div></details>`
         : `<div style="margin-top:12px">${formHtml}</div>`;
       bindForm();
@@ -93,7 +96,7 @@ export async function render(el) {
       if (m && m.status !== 'finished' &&
           !confirm('A partida em andamento fica salva no Histórico. Iniciar uma nova?')) return;
       const r = await attempt(() => api('/api/match', { method: 'POST', body: Object.fromEntries(new FormData(form)) }));
-      if (r) location.hash = '#/match';
+      if (r) { store.match = r; location.hash = '#/role'; }
     });
   };
 

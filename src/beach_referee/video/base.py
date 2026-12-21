@@ -19,7 +19,7 @@ class SourceKind(str, Enum):
     USB = "usb"  # webcam USB / placa de captura HDMI (índice 0, 1, ...)
     IP = "ip"  # câmera IP / celular com app de streaming (URL http/https/MJPEG)
     RTSP = "rtsp"  # câmera de segurança / IP com RTSP (rtsp://...)
-    PHONE = "phone"  # celular pelo navegador (página Celular do painel)
+    PHONE = "phone"  # celular pelo navegador (página Filmar do painel)
     FILE = "file"  # arquivo de vídeo gravado (análise posterior / testes)
     SYNTHETIC = "synthetic"  # cena simulada, para testar sem câmera (ex.: no Cloud)
 

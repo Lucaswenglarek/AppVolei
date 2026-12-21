@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from beach_referee.api.auth import AuthError
 from beach_referee.api.deps import core
 from beach_referee.scoring import PRESETS, Match, MatchError, MatchRules
 
@@ -23,6 +24,7 @@ class NewMatchIn(BaseModel):
     rules: dict[str, Any] | None = None
     first_server: Literal["A", "B"] = "A"
     team_a_side: Literal["left", "right"] = "left"
+    password: str = ""  # senha da partida (opcional): outros celulares entram só nela
 
 
 class PointIn(BaseModel):
@@ -78,9 +80,7 @@ def new_match(body: NewMatchIn, request: Request):
     except (TypeError, ValueError) as e:
         raise HTTPException(422, f"Regras inválidas: {e}") from e
     with st.lock:
-        if st.match is not None:
-            st.matches.save(st.match.to_dict())
-        st.match = Match(
+        match = Match(
             team_a=body.team_a,
             team_b=body.team_b,
             rules=rules,
@@ -89,6 +89,14 @@ def new_match(body: NewMatchIn, request: Request):
             review_threshold=float(st.settings.get("review_threshold", 0.85)),
             court=st.court.name if st.court else None,
         )
+        if body.password:  # antes de trocar: senha inválida não encerra a partida atual
+            try:
+                st.auth.set_match_password(match.id, body.password)
+            except AuthError as e:
+                raise HTTPException(422, str(e)) from e
+        if st.match is not None:
+            st.matches.save(st.match.to_dict())
+        st.match = match
         st.save_match()
         return st.match.state()
 

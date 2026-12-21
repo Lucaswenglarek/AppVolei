@@ -8,12 +8,14 @@ import * as court from './views/court.js';
 import * as analysis from './views/analysis.js';
 import * as history from './views/history.js';
 import * as validation from './views/validation.js';
-import * as guest from './views/guest.js';
+import * as role from './views/role.js';
+import * as watch from './views/watch.js';
+import { renderEntry } from './views/entry.js';
 import * as settings from './views/settings.js';
 
-const routes = { '': home, match, camera, phone, court, analysis, validation, history, settings };
+const routes = { '': home, role, entrar: role, watch, match, camera, phone, court, analysis, validation, history, settings };
 const TITLES = {
-  '': 'Início', match: 'Partida', camera: 'Câmera', phone: 'Celular', court: 'Quadra', analysis: 'Análise da bola',
+  '': 'Início', role: 'Entrar na partida', entrar: 'Entrar na partida', watch: 'Assistir', match: 'Partida', camera: 'Câmera', phone: 'Filmar', court: 'Quadra', analysis: 'Análise da bola',
   validation: 'Validação', history: 'Histórico', settings: 'Configurações',
 };
 const view = document.getElementById('view');
@@ -23,13 +25,14 @@ let currentRoute = '';
 async function route() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
   const isGuest = store.scope === 'match';
-  const mod = isGuest ? ({ match, phone }[name] || guest) : (routes[name] || home);
+  const mod = isGuest ? ({ match, phone, watch }[name] || role) : (routes[name] || home);
   if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.error(e); } }
   cleanup = null;
   view.innerHTML = '';
   currentRoute = routes[name] ? name : '';
-  document.querySelectorAll('#nav a').forEach(a => {
-    const on = a.dataset.route === currentRoute;
+  const tab = isGuest && !['match', 'phone', 'watch'].includes(name) ? 'role' : ['role', 'entrar'].includes(currentRoute) ? '' : currentRoute;
+  document.querySelectorAll('#nav a, #tabs a').forEach(a => {
+    const on = a.dataset.route === tab;
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -55,6 +58,9 @@ function updateNav() {
   const badge = document.getElementById('badge-match');
   badge.hidden = !n;
   badge.textContent = n > 99 ? '99+' : String(n);
+  const tabBadge = document.getElementById('tab-badge');
+  tabBadge.hidden = !n;
+  tabBadge.textContent = badge.textContent;
   badge.title = `${n} lance(s) aguardando revisão`;
   const [lvl, label] = cameraLevel(store.camera);
   const dot = document.getElementById('dot-camera');
@@ -114,6 +120,19 @@ window.addEventListener('keydown', e => {
   showShortcuts();
 });
 
+// celular: o que não cabe na barra de baixo
+document.getElementById('more').addEventListener('click', () => {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'more-dlg';
+  dlg.innerHTML = `<div class="row"><h2 style="margin:0">Menu</h2><span class="spacer"></span><button class="small ghost" data-x aria-label="Fechar">✕</button></div>
+    ${[...document.querySelectorAll('#nav a')].filter(a => !document.querySelector(`#tabs a[data-route="${a.dataset.route}"]:not([data-guest])`))
+      .map(a => `<a href="${a.getAttribute('href')}"><i>${a.querySelector('i').textContent}</i> ${esc(a.querySelector('span').textContent)}</a>`).join('')}`;
+  document.body.appendChild(dlg);
+  dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-x], a')) dlg.close(); });
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.showModal();
+});
+
 function updateIndicators() {
   const cam = document.getElementById('cam-indicator');
   const [lvl, label] = cameraLevel(store.camera);
@@ -129,29 +148,9 @@ function updateIndicators() {
 function showLogin(message = '') {
   if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.error(e); } }
   cleanup = null;
-  document.getElementById('nav').hidden = true;
+  document.body.classList.add('logged-out');
   document.getElementById('logout').hidden = true;
-  view.innerHTML = `<section class="card login-card">
-      <h1>Entrar</h1>
-      <p class="muted">Use a senha do painel ou a senha da partida. Peça a quem opera o sistema.</p>
-      <form id="login" class="stack">
-        <div><label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required autofocus></div>
-        <p id="login-err" class="small" style="color:var(--bad)">${esc(message)}</p>
-        <button class="primary" type="submit">Entrar</button>
-      </form></section>`;
-  view.querySelector('#login').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = e.target.querySelector('button');
-    btn.disabled = true;
-    try {
-      await api('/api/auth/login', { method: 'POST', body: { password: view.querySelector('#pw').value } });
-      location.reload();
-    } catch (err) {
-      view.querySelector('#login-err').textContent = err.message;
-      view.querySelector('#pw').select();
-      btn.disabled = false;
-    }
-  });
+  renderEntry(view, message);
 }
 
 let needLogin = false;

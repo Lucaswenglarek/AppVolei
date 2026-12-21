@@ -47,6 +47,19 @@ _MATCH_ALLOWED = {
 }
 
 
+_CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sem 0/O, 1/I/L
+
+
+def match_code(match_id: str) -> str:
+    """ID curto da partida, para digitar no celular. Não é segredo: a senha é que protege."""
+    n = int.from_bytes(hashlib.sha256(match_id.encode()).digest()[:8], "big")
+    out = ""
+    for _ in range(5):
+        n, r = divmod(n, len(_CODE_CHARS))
+        out += _CODE_CHARS[r]
+    return out
+
+
 def match_allows(method: str, path: str) -> bool:
     rule = _MATCH_ALLOWED.get(method)
     return bool(rule and rule.fullmatch(path))
@@ -185,19 +198,23 @@ class AuthManager:
         until = self._locked_until.get(client, 0.0)
         return max(0, int(until - time.monotonic() + 0.999))
 
-    def login(self, client: str, password: str, match_id: str | None = None) -> str:
-        """Confere a senha e devolve o token da sessão. Erro: AuthError (com espera)."""
+    def login(self, client: str, password: str, match_id: str | None = None, code: str = "") -> str:
+        """Confere a senha e devolve o token da sessão. Erro: AuthError (com espera).
+
+        Com `code` (ID da partida) vale a senha da partida; sem ele, a do painel."""
         if not self.enabled:
             raise AuthError("Nenhuma senha definida")
         wait = self.wait_seconds(client)
         if wait:
             raise AuthError(f"Muitas tentativas. Tente de novo em {wait} s")
-        if self.verify(password):
+        code = code.strip().upper()
+        if not code and self.verify(password):
             self._fails.pop(client, None)
             return self.issue_token()
-        if self._verify_match(password, match_id):
+        if code and match_id and code == match_code(match_id) and self._verify_match(password, match_id):
             self._fails.pop(client, None)
             return self._issue(self._data["match"]["secret"], MATCH_SESSION_DAYS)
+        wrong = "ID ou senha da partida incorretos" if code else "Senha incorreta"
         now = time.monotonic()
         q = self._fails[client]
         q.append(now)
@@ -206,8 +223,8 @@ class AuthManager:
         if len(q) >= MAX_FAILS:
             self._locked_until[client] = now + LOCK_S
             q.clear()
-            raise AuthError(f"Senha incorreta. Muitas tentativas: aguarde {int(LOCK_S)} s")
-        raise AuthError("Senha incorreta")
+            raise AuthError(f"{wrong}. Muitas tentativas: aguarde {int(LOCK_S)} s")
+        raise AuthError(wrong)
 
     def status(self) -> dict[str, Any]:
         return {"enabled": self.enabled, "updated_at": self._data.get("updated_at")}

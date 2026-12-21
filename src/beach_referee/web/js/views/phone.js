@@ -8,7 +8,8 @@ export async function render(el) {
   el.innerHTML = `
     <section class="card stack">
       <h1>Celular como câmera</h1>
-      <div class="row">
+      <div class="phone-stage stack">
+      <div class="row phone-ctl">
         <button class="primary" id="pgo">Começar a filmar</button>
         <label><input type="checkbox" id="prec" checked> Gravar a partida no computador</label>
         <span class="spacer"></span>
@@ -22,6 +23,7 @@ export async function render(el) {
         <video id="pv" playsinline muted autoplay></video>
         <div class="phone-score" id="pscore" hidden></div>
         <div class="phone-hint" id="phint">A imagem da câmera aparece aqui</div>
+      </div>
       </div>
       <ul class="help">
         <li>Use o celular <b>deitado</b>, num tripé firme, e ligado na tomada ou num power bank.</li>
@@ -137,6 +139,7 @@ export async function render(el) {
     btn.textContent = 'Parar de filmar';
     btn.classList.remove('primary');
     $('#psize').disabled = true;
+    document.body.classList.add('filming');
     keepAwake();
     connect(session);
     loop(session);
@@ -147,6 +150,7 @@ export async function render(el) {
   function stop(message = '', stopRec = true) {
     if (!running) return;
     running = false; ready = false; busy = false; session++;
+    document.body.classList.remove('filming');
     clearInterval(poll); clearTimeout(retry);
     const sock = ws; ws = null;
     sock?.close();
@@ -172,7 +176,7 @@ export async function render(el) {
   async function paintStats() {
     const portrait = video.videoHeight > video.videoWidth;
     $('#phint').hidden = !portrait;
-    if (portrait) $('#phint').textContent = 'Vire o celular: deite-o para pegar a quadra inteira';
+    if (portrait) $('#phint').textContent = 'Deite o celular para pegar a quadra inteira';
     if (++n % 3 === 0 && rec?.active) rec = await api('/api/phone/recording').catch(() => rec);
     if (!running) return;
     const recTxt = rec?.error ? `gravação parou: ${rec.error}` : rec?.active ? `● gravando ${fmt(rec.seconds)}` : 'sem gravação';

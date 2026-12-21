@@ -65,8 +65,8 @@ export async function render(el) {
     el.querySelector('#access').hidden = !store.match;
     el.querySelector('#acc-del').hidden = !r.enabled;
     el.querySelector('#acc-txt').textContent = r.enabled
-      ? 'Com senha própria. Quem entrar com ela pode filmar ou acompanhar só esta partida. Salvar outra senha tira quem já entrou.'
-      : 'Crie uma senha para outros celulares filmarem ou acompanharem só esta partida, sem a senha do painel.';
+      ? `ID da partida: ${r.code}. Com o ID e a senha, outros celulares filmam ou assistem só esta partida. Salvar outra senha tira quem já entrou.`
+      : 'Crie uma senha para outros celulares filmarem ou assistirem só esta partida, sem a senha do painel.';
   };
   const setAccess = async (password, msg) => {
     const r = await attempt(() => api('/api/auth/match', { method: 'PUT', body: { password } }), msg);

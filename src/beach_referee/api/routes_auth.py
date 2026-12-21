@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from beach_referee.api.auth import COOKIE, SESSION_DAYS, AuthError
+from beach_referee.api.auth import COOKIE, SESSION_DAYS, AuthError, match_code
 from beach_referee.api.deps import core
 
 router = APIRouter(prefix="/api/auth", tags=["acesso"])
@@ -25,18 +25,20 @@ def _set_cookie(request: Request, resp: Response, token: str) -> None:
 def status(request: Request):
     st = core(request)
     scope = st.access(request.cookies.get(COOKIE))
-    return {**st.auth.status(), "logged_in": scope is not None, "scope": scope}
+    return {**st.auth.status(), "logged_in": scope is not None, "scope": scope,
+            "match_code": match_code(st.match_id) if scope and st.match_id else None}
 
 
 class LoginIn(BaseModel):
     password: str
+    code: str = ""  # ID da partida; vazio = senha do painel
 
 
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response):
     try:
         st = core(request)
-        token = st.auth.login(_client(request), body.password, st.match_id)
+        token = st.auth.login(_client(request), body.password, st.match_id, body.code)
     except AuthError as e:
         raise HTTPException(401, str(e)) from e
     _set_cookie(request, response, token)
@@ -75,7 +77,8 @@ class MatchPasswordIn(BaseModel):
 @router.get("/match")
 def match_access(request: Request):
     st = core(request)
-    return {"enabled": st.match_id is not None and st.auth.match_id == st.match_id}
+    return {"enabled": st.match_id is not None and st.auth.match_id == st.match_id,
+            "code": match_code(st.match_id) if st.match_id else None}
 
 
 @router.put("/match")

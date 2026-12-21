@@ -5,7 +5,7 @@ grava. O painel precisa ser aberto pelo endereço `https://...ts.net` do
 [Tailscale](TAILSCALE.md): sem HTTPS o navegador não libera a câmera.
 
 ## Filmar
-1. No painel, abra **Celular** e toque em **Começar a filmar**. Permita o uso da câmera.
+1. No painel, abra **Filmar** e toque em **Começar a filmar**. Permita o uso da câmera.
 2. Celular deitado, em tripé firme, ligado na energia, com a página aberta e a tela ligada.
 3. Em outro aparelho, abra **Quadra** e marque os 4 cantos na imagem.
 
@@ -14,11 +14,17 @@ até 10 minutos e aparece em **Validação**. A gravação usa a imagem recebida
 rede: 720p usa em torno de 20 Mbps. Não há som. Para a melhor qualidade possível, grave com o
 aplicativo de câmera do celular e envie o vídeo em **Validação** depois.
 
-## Senha da partida
-Em **Partida → Acesso a esta partida**, crie uma senha (exige que o painel já tenha senha). Quem
-entra com ela, na mesma tela de login, escolhe **Filmar** ou **Acompanhar** (placar, vídeo,
-replays, revisões e pontos). Não acessa configurações, histórico, vídeos nem outras partidas, e
-perde o acesso quando outra partida começa ou a senha muda. O aparelho também precisa alcançar o
-endereço pelo Tailscale (mesma conta ou computador compartilhado).
+## Entrar na partida
+1. **Quem organiza** entra com a senha do painel, cria a partida e define a senha dela (exige que
+   o painel tenha senha). Aparecem o **ID da partida** e o botão **Convidar**, que envia um link
+   com o ID já preenchido. A senha não vai no link.
+2. **Os outros celulares** abrem o endereço, tocam em **Entrar em uma partida** e digitam o ID e a
+   senha da partida.
+3. Cada um escolhe: **Filmar**, **Assistir** (vídeo, placar e replays) ou **Marcar pontos**.
+
+Quem entra pelo ID não acessa configurações, histórico, vídeos nem outras partidas, e perde o
+acesso quando outra partida começa ou a senha muda. As três opções usam a mesma senha: quem
+assiste também pode abrir o placar e marcar pontos. O aparelho precisa alcançar o endereço pelo
+Tailscale (mesma conta ou computador compartilhado).
 
 Só há uma partida em andamento e um celular filmando por vez: se outro começar, ele assume.

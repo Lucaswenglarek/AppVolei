@@ -208,7 +208,7 @@ Windows a cada envio.
   podem ficar sem imagem ("imagem indisponível"); o replay do lance continua disponível.
 - O replay guarda só os últimos 8 s: decisões que chegam muito tarde (ou um pedido manual
   depois de mais de ~6 s) ficam com o trecho incompleto. A partida inteira pode ser
-  gravada na página *Celular*.
+  gravada na página *Filmar*.
 - **Nenhum vídeo de quadra real foi medido ainda.** As ferramentas da Fase 5 existem;
   os números deste documento são todos da simulação (com e sem perturbações).
 - Teste de estresse (simulação): **nenhum ponto automático errado** em nenhuma perturbação

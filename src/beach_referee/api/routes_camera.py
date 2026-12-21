@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/camera", tags=["camera"])
 KIND_LABELS = {
     "usb": "Webcam USB / placa de captura",
     "ip": "Câmera IP / celular (HTTP, MJPEG)",
-    "phone": "Celular pelo navegador (página Celular)",
+    "phone": "Celular pelo navegador (página Filmar)",
     "rtsp": "Câmera de segurança / IP (RTSP)",
     "file": "Arquivo de vídeo",
     "synthetic": "Simulação (sem câmera)",

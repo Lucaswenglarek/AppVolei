@@ -140,6 +140,29 @@ def test_recorder_fills_gaps_and_splits_files(tmp_path):
 
 
 # -------------------------------------------------------- senha da partida
+def guest_login(guest, admin, password):
+    code = admin.get("/api/auth/match").json()["code"]
+    return guest.post("/api/auth/login", json={"password": password, "code": code.lower()})
+
+
+def test_match_created_with_password_and_id(app):
+    with TestClient(app) as admin:
+        first = admin.post("/api/match", json={}).json()["id"]
+        assert admin.post("/api/match", json={"password": "quadra-um"}).status_code == 422
+        assert admin.get("/api/match").json()["id"] == first  # senha recusada não troca a partida
+        admin.put("/api/auth/password", json={"new": "areia-quente"})
+        assert admin.post("/api/match", json={"password": "quadra-um"}).status_code == 200
+        guest = TestClient(app)
+        assert "match_code" in guest.get("/api/auth/status").json()
+        assert guest.get("/api/auth/status").json()["match_code"] is None  # só para quem entrou
+        for body in ({"password": "quadra-um"}, {"password": "quadra-um", "code": "ZZZZZ"}):
+            assert guest.post("/api/auth/login", json=body).status_code == 401
+        code = admin.get("/api/auth/match").json()["code"]
+        assert guest.post("/api/auth/login", json={"password": "areia-quente", "code": code}).status_code == 401
+        assert guest_login(guest, admin, "quadra-um").status_code == 200
+        assert guest.get("/api/auth/status").json()["match_code"] == code
+
+
 def test_match_password_gives_access_only_to_that_match(app):
     with TestClient(app) as admin:
         assert admin.put("/api/auth/match", json={"password": "quadra-um"}).status_code == 409  # sem partida
@@ -147,12 +170,12 @@ def test_match_password_gives_access_only_to_that_match(app):
         assert admin.put("/api/auth/match", json={"password": "quadra-um"}).status_code == 422  # painel aberto
         admin.put("/api/auth/password", json={"new": "areia-quente"})
         assert admin.put("/api/auth/match", json={"password": "areia-quente"}).status_code == 422  # igual à do painel
-        assert admin.put("/api/auth/match", json={"password": "quadra-um"}).json() == {"enabled": True}
+        assert admin.put("/api/auth/match", json={"password": "quadra-um"}).json() ["enabled"]
         assert "quadra-um" not in app.state.core.auth.path.read_text()
 
         guest = TestClient(app)
         assert guest.get("/api/match").status_code == 401
-        assert guest.post("/api/auth/login", json={"password": "quadra-um"}).status_code == 200
+        assert guest_login(guest, admin, "quadra-um").status_code == 200
         assert guest.get("/api/auth/status").json()["scope"] == "match"
         assert guest.get("/api/match").json()["id"] == mid
         assert guest.post("/api/match/point", json={"team": "A"}).json()["score"]["A"] == 1
@@ -175,8 +198,8 @@ def test_match_password_gives_access_only_to_that_match(app):
                     ws.receive_json()
             assert e.value.code == 4401
         assert guest.get("/api/match").status_code == 401
-        assert guest.post("/api/auth/login", json={"password": "quadra-um"}).status_code == 401
-        assert admin.get("/api/auth/match").json() == {"enabled": False}
+        assert guest_login(guest, admin, "quadra-um").status_code == 401
+        assert admin.get("/api/auth/match").json() ["enabled"] is False
         assert admin.get("/api/settings").status_code == 200
 
 
@@ -186,10 +209,10 @@ def test_changing_match_password_ends_guest_sessions(app):
         admin.put("/api/auth/password", json={"new": "areia-quente"})
         admin.put("/api/auth/match", json={"password": "quadra-um"})
         guest = TestClient(app)
-        guest.post("/api/auth/login", json={"password": "quadra-um"})
+        guest_login(guest, admin, "quadra-um")
         admin.put("/api/auth/match", json={"password": "quadra-dois"})
         assert guest.get("/api/match").status_code == 401
-        guest.post("/api/auth/login", json={"password": "quadra-dois"})
+        guest_login(guest, admin, "quadra-dois")
         assert guest.get("/api/match").status_code == 200
         admin.put("/api/auth/match", json={"password": ""})
         assert guest.get("/api/match").status_code == 401

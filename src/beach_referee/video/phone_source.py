@@ -1,4 +1,4 @@
-"""Celular como câmera, pelo navegador (página *Celular* do painel).
+"""Celular como câmera, pelo navegador (página *Filmar* do painel).
 
 A página envia quadros JPEG por WebSocket com o instante da captura no relógio do
 celular. O `PhoneHub` faz a ponte entre o WebSocket (asyncio) e a thread de captura.
@@ -82,7 +82,7 @@ class PhoneSource(VideoSource):
 
     def open(self) -> None:
         if not self._hub.connected:
-            raise SourceError("Esperando o celular: abra a página Celular nele e toque em Começar a filmar")
+            raise SourceError("Esperando o celular: abra Filmar nele e toque em Começar a filmar")
         self._hub.clear()
 
     def read(self) -> np.ndarray | None:
