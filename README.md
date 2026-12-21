@@ -104,6 +104,9 @@ usar um tablet ou celular da mesma rede como painel de controle, defina uma senh
 `python -m beach_referee --lan` (equivale a `--host 0.0.0.0`); os outros aparelhos acessam
 por `http://IP-DO-COMPUTADOR:8000`.
 
+Para acessar de qualquer lugar pelo navegador, com HTTPS e senha, veja o
+[guia do Tailscale](docs/TAILSCALE.md).
+
 Na interface, a tecla `?` mostra todos os atalhos de teclado.
 
 Na primeira execução a câmera de **simulação** é conectada automaticamente,
@@ -196,7 +199,7 @@ Windows a cada envio.
 
 ## Limitações atuais
 - **Sem HTTPS:** a senha passa pela rede local sem criptografia. Use em rede confiável ou
-  atrás de uma VPN/túnel com HTTPS. Há uma senha só (sem usuários separados).
+  atrás de uma VPN/túnel com HTTPS ([Tailscale](docs/TAILSCALE.md)). Há uma senha só (sem usuários separados).
 - Por padrão o servidor atende só este computador (`127.0.0.1`). Com `--lan` (ou
   `--host 0.0.0.0`) ele fica aberto à rede; sem senha, avisa no terminal ao iniciar.
 - O registro de contatos guarda os 500 mais recentes: revisões antigas de uma partida longa
@@ -264,11 +267,11 @@ Windows a cada envio.
   ser estimada (o sistema avisa e usa só a homografia, com menos precisão).
 - Troca de lado no início do 2º/3º set e escolha de saque por set são ajustadas
   manualmente (botão *Trocar lados*).
-- A interface não tem autenticação: use apenas em rede local confiável.
 - A visualização MJPEG é para acompanhamento. A análise das próximas fases usa os quadros originais.
 
 ## Documentação
 - [Arquitetura e decisões técnicas](docs/ARQUITETURA.md)
+- [Acesso remoto pelo Tailscale](docs/TAILSCALE.md)
 - [Equipamentos para testes](docs/EQUIPAMENTOS.md)
 - [Guia de gravação para validação](docs/GRAVACAO.md)
 - [Roteiro de desenvolvimento por fases](docs/ROADMAP.md)

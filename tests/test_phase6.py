@@ -49,6 +49,16 @@ def test_login_lockout_after_failures(tmp_path):
     assert a.login("5.6.7.8", "areia-quente")  # outro endereço não é afetado
 
 
+def test_session_cookie_is_secure_only_over_https(tmp_path):
+    app = create_app(tmp_path, autoconnect_camera=False)
+    app.state.core.auth.set_password("areia-quente")
+    for base, secure in (("http://localhost:8000", False), ("https://quadra.exemplo.ts.net", True)):
+        c = TestClient(app, base_url=base)
+        r = c.post("/api/auth/login", json={"password": "areia-quente"})
+        assert ("secure" in r.headers["set-cookie"].lower()) is secure
+        assert c.get("/api/settings").status_code == 200
+
+
 def test_api_requires_login_when_password_set(tmp_path):
     app = create_app(tmp_path, autoconnect_camera=False)
     with TestClient(app) as c:

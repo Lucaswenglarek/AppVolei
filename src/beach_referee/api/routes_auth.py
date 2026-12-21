@@ -15,8 +15,10 @@ def _client(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
-def _set_cookie(resp: Response, token: str) -> None:
-    resp.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="strict", path="/")
+def _set_cookie(request: Request, resp: Response, token: str) -> None:
+    # atrás do Tailscale Serve o uvicorn lê o X-Forwarded-Proto e o esquema chega como https
+    resp.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="strict",
+                    secure=request.url.scheme == "https", path="/")
 
 
 @router.get("/status")
@@ -35,7 +37,7 @@ def login(body: LoginIn, request: Request, response: Response):
         token = core(request).auth.login(_client(request), body.password)
     except AuthError as e:
         raise HTTPException(401, str(e)) from e
-    _set_cookie(response, token)
+    _set_cookie(request, response, token)
     return {"ok": True}
 
 
@@ -60,7 +62,7 @@ def set_password(body: PasswordIn, request: Request, response: Response):
         auth.set_password(body.new)
     except AuthError as e:
         raise HTTPException(422, str(e)) from e
-    _set_cookie(response, auth.issue_token())  # quem trocou continua dentro
+    _set_cookie(request, response, auth.issue_token())  # quem trocou continua dentro
     return auth.status()
 
 
