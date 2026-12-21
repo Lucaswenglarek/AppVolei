@@ -32,6 +32,7 @@ lateral da quadra, processamento **100% local** e **sem APIs pagas de IA**.
 
 | Área | Funcionalidade |
 |---|---|
+| Contas | Com a senha do painel definida, qualquer pessoa com o endereço cria conta (usuário e senha). A conta cria partidas, convida e vê só as próprias; câmera, quadra e configurações seguem só com a senha do painel. Em *Configurações → Contas*: bloquear, trocar senha, excluir e fechar o cadastro. Uma partida por vez. Dados em `data/users.json` (senha só como hash). |
 | Senha do painel | Em *Configurações → Acesso ao painel*. Com senha, a API, o vídeo, as imagens e o canal em tempo real exigem login; a tela de login aparece sozinha e o botão *Sair* encerra a sessão. Senha guardada só como hash (PBKDF2 com sal) em `data/auth.json`; sessão em cookie assinado (30 dias); trocar a senha derruba as outras sessões; 5 tentativas erradas em 1 min bloqueiam o endereço por 60 s. Esqueceu: `python -m beach_referee --clear-password`. |
 | Replay do lance | Os últimos 8 s da câmera ficam em memória (JPEG, ~30 MB em 720p). Cada decisão salva 3 s antes e 1,5 s depois do quique. Botão *▶ Replay* nas revisões, na última decisão e no histórico de pontos: câmera lenta (até 0,1×), quadro a quadro (← →), salto ao contato (C), círculo onde o sistema viu o quique, download em vídeo (AVI). *⟲ Replay agora* salva os últimos segundos sob demanda. Desliga em *Configurações*. |
 
@@ -201,7 +202,7 @@ Windows a cada envio.
 
 ## Limitações atuais
 - **Sem HTTPS:** a senha passa pela rede local sem criptografia. Use em rede confiável ou
-  atrás de uma VPN/túnel com HTTPS ([Tailscale](docs/TAILSCALE.md)). Há uma senha só (sem usuários separados).
+  atrás de uma VPN/túnel com HTTPS ([Tailscale](docs/TAILSCALE.md)).
 - Por padrão o servidor atende só este computador (`127.0.0.1`). Com `--lan` (ou
   `--host 0.0.0.0`) ele fica aberto à rede; sem senha, avisa no terminal ao iniciar.
 - O registro de contatos guarda os 500 mais recentes: revisões antigas de uma partida longa

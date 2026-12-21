@@ -27,11 +27,14 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
+from beach_referee.api.users import UserStore, hash_password, issue_token, valid_token
 from beach_referee.storage import read_json, write_json
 
-COOKIE = "br_session"
+COOKIE = "br_session"  # administrador ou conta
+MATCH_COOKIE = "br_match"  # entrou com ID e senha da partida
 SESSION_DAYS = 30
 MATCH_SESSION_DAYS = 2
+SAME_PASSWORD = "Use uma senha diferente da senha do painel"
 ITERATIONS = 240_000
 MIN_LENGTH = 6
 INTERNET_MIN_LENGTH = 12
@@ -67,12 +70,27 @@ def match_code(match_id: str) -> str:
     return out
 
 
-def match_allows(method: str, path: str) -> bool:
-    rule = _MATCH_ALLOWED.get(method)
-    return bool(rule and rule.fullmatch(path))
+# o que qualquer conta pode fazer; as rotas mostram só as partidas dela
+_USER_ALLOWED = {
+    "GET": re.compile(rf"/api/(match|presets|matches(/{_ID}(/report\.csv)?)?)"),
+    "POST": re.compile(r"/api/match"),
+    "PUT": re.compile(r"/api/users/me/password"),
+}
+# a mais, para quem criou a partida em andamento
+_OWNER_ALLOWED = {
+    "GET": re.compile(r"/api/auth/match"),
+    "POST": re.compile(r"/api/match/(end|reset|close)"),
+    "PUT": re.compile(r"/api/auth/match"),
+}
 
 
-PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/logout"})
+def allows(role: str, in_match: bool, owner: bool, method: str, path: str) -> bool:
+    rules = [_MATCH_ALLOWED] * in_match + [_USER_ALLOWED] * (role == "user") + [_OWNER_ALLOWED] * owner
+    return role == "full" or any(r[method].fullmatch(path) for r in rules if method in r)
+
+
+PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/logout",
+                          "/api/users/register"})
 
 
 class AuthError(ValueError):
@@ -87,6 +105,7 @@ class AuthManager:
         self._locked_until: dict[str, float] = {}
         self._all_fails: deque[float] = deque()
         self._login_lock = threading.Lock()  # uma conferência por vez: sem tentativas em paralelo
+        self.users = UserStore(data_dir)
         self._data: dict[str, Any] = read_json(self.path) or {}
 
     # ------------------------------------------------------------- senha
@@ -99,15 +118,11 @@ class AuthManager:
         """Senha do painel longa o bastante para o acesso pela internet."""
         return bool(self._data.get("strong"))
 
-    @staticmethod
-    def _hash(password: str, salt: bytes, iterations: int) -> str:
-        return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations).hex()
-
     def verify(self, password: str) -> bool:
         d = self._data
         if not d.get("password_hash"):
             return False
-        h = self._hash(password or "", bytes.fromhex(d["salt"]), int(d["iterations"]))
+        h = hash_password(password or "", bytes.fromhex(d["salt"]), int(d["iterations"]))
         return hmac.compare_digest(h, d["password_hash"])
 
     @staticmethod
@@ -122,7 +137,7 @@ class AuthManager:
         salt = secrets.token_bytes(16)
         with self._lock:
             self._data = {
-                "password_hash": self._hash(password, salt, ITERATIONS),
+                "password_hash": hash_password(password, salt, ITERATIONS),
                 "salt": salt.hex(),
                 "iterations": ITERATIONS,
                 "strong": len(password) >= INTERNET_MIN_LENGTH,
@@ -147,10 +162,8 @@ class AuthManager:
         if not self.enabled:
             raise AuthError("Defina antes a senha do painel (Configurações): sem ela o painel é aberto a todos")
         self._check_new(password)
-        if self.verify(password):
-            raise AuthError("Use uma senha diferente da senha do painel")
         salt = secrets.token_bytes(16)
-        entry = {"id": match_id, "password_hash": self._hash(password, salt, ITERATIONS), "salt": salt.hex(),
+        entry = {"id": match_id, "password_hash": hash_password(password, salt, ITERATIONS), "salt": salt.hex(),
                  "iterations": ITERATIONS, "secret": secrets.token_hex(32)}
         with self._lock:
             self._data = {**self._data, "match": entry}
@@ -165,48 +178,25 @@ class AuthManager:
         d = self._data.get("match")
         if not d or d["id"] != match_id:
             return False
-        h = self._hash(password or "", bytes.fromhex(d["salt"]), int(d["iterations"]))
+        h = hash_password(password or "", bytes.fromhex(d["salt"]), int(d["iterations"]))
         return hmac.compare_digest(h, d["password_hash"])
 
     # ------------------------------------------------------------ sessão
-    @staticmethod
-    def _sign(secret: str, payload: str) -> str:
-        return hmac.new(bytes.fromhex(secret), payload.encode(), hashlib.sha256).hexdigest()
-
-    @classmethod
-    def _issue(cls, secret: str, days: float) -> str:
-        payload = f"{int(time.time() + days * 86400)}.{secrets.token_hex(8)}"
-        return f"{payload}.{cls._sign(secret, payload)}"
-
     def issue_token(self, days: float = SESSION_DAYS) -> str:
         if not self.enabled:
             raise AuthError("Nenhuma senha definida")
-        return self._issue(self._data["secret"], days)
+        return issue_token(self._data["secret"], days)
 
-    def scope(self, token: str | None, match_id: str | None) -> str | None:
-        """"full" (painel), "match" (só a partida em andamento) ou None (sem acesso)."""
-        if self.check_token(token):
-            return "full"
+    def user_token(self, user: dict[str, Any]) -> str:
+        return self.users.token(user, SESSION_DAYS)
+
+    def check_match_token(self, token: str | None, match_id: str | None) -> bool:
         d = self._data.get("match")
-        if d and d["id"] == match_id and self._valid(token, d["secret"]):
-            return "match"
-        return None
+        return bool(d and d["id"] == match_id and valid_token(token, d["secret"]))
 
     def check_token(self, token: str | None) -> bool:
         """Sessão do painel (acesso completo)."""
-        return not self.enabled or self._valid(token, self._data["secret"])
-
-    @classmethod
-    def _valid(cls, token: str | None, secret: str) -> bool:
-        if not token or token.count(".") != 2:
-            return False
-        exp, nonce, sig = token.split(".")
-        try:
-            if int(exp) < time.time():
-                return False
-        except ValueError:
-            return False
-        return hmac.compare_digest(sig.encode(), cls._sign(secret, f"{exp}.{nonce}").encode())
+        return not self.enabled or valid_token(token, self._data["secret"])
 
     # ------------------------------------------------- tentativas erradas
     def wait_seconds(self, client: str) -> int:
@@ -214,7 +204,7 @@ class AuthManager:
         return max(0, int(until - time.monotonic() + 0.999))
 
     @staticmethod
-    def _client_key(client: str) -> str:
+    def client_key(client: str) -> str:
         """Em IPv6 cada pessoa controla uma faixa /64 inteira: conta como um endereço só."""
         try:
             ip = ipaddress.ip_address(client)
@@ -235,14 +225,17 @@ class AuthManager:
             for k in [k for k, t in self._locked_until.items() if t < now]:
                 del self._locked_until[k]
 
-    def login(self, client: str, password: str, match_id: str | None = None, code: str = "") -> str:
+    def login(self, client: str, password: str, match_id: str | None = None, code: str = "",
+              username: str = "") -> str:
         with self._login_lock:
-            return self._login(self._client_key(client), password, match_id, code)
+            return self._login(self.client_key(client), password, match_id, code, username)
 
-    def _login(self, client: str, password: str, match_id: str | None = None, code: str = "") -> str:
+    def _login(self, client: str, password: str, match_id: str | None = None, code: str = "",
+               username: str = "") -> str:
         """Confere a senha e devolve o token da sessão. Erro: AuthError (com espera).
 
-        Com `code` (ID da partida) vale a senha da partida; sem ele, a do painel."""
+        Com `code` (ID da partida) vale a senha da partida; com `username`, a da conta; sem os
+        dois, a do painel."""
         if not self.enabled:
             raise AuthError("Nenhuma senha definida")
         wait = self.wait_seconds(client)
@@ -253,13 +246,22 @@ class AuthManager:
         if len(self._all_fails) >= MAX_FAILS_ALL:
             raise AuthError("Muitas tentativas erradas no painel. Tente de novo em 1 minuto")
         code = code.strip().upper()
-        if not code and self.verify(password):
+        username = username.strip()
+        if username and not code:
+            user = self.users.check(username, password)
+            if user:
+                self._fails.pop(client, None)
+                if user["blocked"]:
+                    raise AuthError("Esta conta está bloqueada. Fale com quem organiza")
+                return self.user_token(user)
+        elif not code and self.verify(password):
             self._fails.pop(client, None)
             return self.issue_token()
         if code and match_id and code == match_code(match_id) and self._verify_match(password, match_id):
             self._fails.pop(client, None)
-            return self._issue(self._data["match"]["secret"], MATCH_SESSION_DAYS)
-        wrong = "ID ou senha da partida incorretos" if code else "Senha incorreta"
+            return issue_token(self._data["match"]["secret"], MATCH_SESSION_DAYS)
+        wrong = "ID ou senha da partida incorretos" if code else (
+            "Usuário ou senha incorretos" if username else "Senha incorreta")
         self._all_fails.append(now)
         q = self._fails[client]
         q.append(now)

@@ -8,7 +8,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 
-from beach_referee.api.deps import access_scope, core
+from beach_referee.api.deps import can_see_match, core
 from beach_referee.api.routes_camera import apply_camera
 from beach_referee.api.state import AppState
 from beach_referee.video import CameraConfig, CameraState
@@ -31,7 +31,7 @@ def _use_phone(st: AppState) -> None:
 async def phone_ws(websocket: WebSocket):
     """Recebe quadros e confirma cada um; o celular limita os pendentes e descarta o resto."""
     st: AppState = websocket.app.state.core
-    if access_scope(websocket) is None:
+    if not can_see_match(websocket):
         await websocket.close(code=4401)
         return
     await websocket.accept()
@@ -44,7 +44,7 @@ async def phone_ws(websocket: WebSocket):
             data = await websocket.receive_bytes()
             if time.monotonic() - checked > 1.0:  # a sessão pode acabar durante a filmagem
                 checked = time.monotonic()
-                if access_scope(websocket) is None:
+                if not can_see_match(websocket):
                     await websocket.close(code=4401)
                     return
             if not HEADER.size < len(data) <= MAX_FRAME_BYTES:

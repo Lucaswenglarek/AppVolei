@@ -65,7 +65,8 @@ def test_api_requires_login_when_password_set(tmp_path):
         # sem senha: tudo aberto
         assert c.get("/api/settings").status_code == 200
         st = c.get("/api/auth/status").json()
-        assert st == {"enabled": False, "updated_at": None, "logged_in": True, "scope": "full", "match_code": None}
+        assert st == {"enabled": False, "updated_at": None, "logged_in": True, "scope": "full", "match_code": None,
+                      "in_match": False, "owner": False, "user": None, "registration_open": False}
         r = c.put("/api/auth/password", json={"new": "curta"})
         assert r.status_code == 422
         r = c.put("/api/auth/password", json={"new": "areia-quente"})

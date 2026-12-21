@@ -11,25 +11,39 @@ import * as validation from './views/validation.js';
 import * as role from './views/role.js';
 import * as watch from './views/watch.js';
 import { renderEntry } from './views/entry.js';
+import * as member from './views/member.js';
+import * as account from './views/account.js';
 import * as settings from './views/settings.js';
 
+const entrar = { render: el => renderEntry(el, '', 'join') };
+const conta = { render: el => renderEntry(el, '', 'login') };
 const routes = { '': home, role, entrar: role, watch, match, camera, phone, court, analysis, validation, history, settings };
 const TITLES = {
   '': 'Início', role: 'Entrar na partida', entrar: 'Entrar na partida', watch: 'Assistir', match: 'Partida', camera: 'Câmera', phone: 'Filmar', court: 'Quadra', analysis: 'Análise da bola',
-  validation: 'Validação', history: 'Histórico', settings: 'Configurações',
+  validation: 'Validação', history: 'Histórico', account: 'Conta', settings: 'Configurações',
 };
 const view = document.getElementById('view');
 let cleanup = null;
 let currentRoute = '';
+let routeSeq = 0;
 
+const currentPath = () => location.hash.replace(/^#\/?/, '').split('?')[0];
 async function route() {
-  const name = location.hash.replace(/^#\/?/, '').split('?')[0];
+  const name = currentPath();
   const isGuest = store.scope === 'match';
-  const mod = isGuest ? ({ match, phone, watch }[name] || role) : (routes[name] || home);
+  const isUser = store.scope === 'user';
+  const inMatch = { match, phone, watch, role };
+  const mod = isGuest ? ({ match, phone, watch, entrar, conta }[name] || role)
+    : isUser ? ((store.match ? inMatch[name] : null) || { history, account, entrar }[name] || member)
+      : (routes[name] || home);
   if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.error(e); } }
   cleanup = null;
-  view.innerHTML = '';
-  currentRoute = routes[name] ? name : '';
+  const seq = ++routeSeq;
+  // cada tela em sua caixa: se outra for aberta antes de esta carregar, ela não aparece por cima
+  const box = document.createElement('div');
+  box.style.display = 'contents';
+  view.replaceChildren(box);
+  currentRoute = isUser ? (mod === member ? '' : name) : routes[name] ? name : '';
   const tab = isGuest && !['match', 'phone', 'watch'].includes(name) ? 'role' : ['role', 'entrar'].includes(currentRoute) ? '' : currentRoute;
   document.querySelectorAll('#nav a, #tabs a').forEach(a => {
     const on = a.dataset.route === tab;
@@ -38,7 +52,9 @@ async function route() {
   });
   updateTitle();
   window.scrollTo(0, 0);
-  cleanup = await mod.render(view);
+  const done = await mod.render(box);
+  if (seq !== routeSeq) { if (typeof done === 'function') done(); return; }
+  cleanup = done;
   refreshCourtDot();
 }
 
@@ -71,7 +87,7 @@ function updateNav() {
 }
 
 async function refreshCourtDot() {
-  if (store.scope === 'match') return;
+  if (store.scope !== 'full') return;
   const c = await api('/api/court').catch(() => null);
   const dot = document.getElementById('dot-court');
   if (!c) return;
@@ -125,7 +141,7 @@ document.getElementById('more').addEventListener('click', () => {
   const dlg = document.createElement('dialog');
   dlg.className = 'more-dlg';
   dlg.innerHTML = `<div class="row"><h2 style="margin:0">Menu</h2><span class="spacer"></span><button class="small ghost" data-x aria-label="Fechar">✕</button></div>
-    ${[...document.querySelectorAll('#nav a')].filter(a => !document.querySelector(`#tabs a[data-route="${a.dataset.route}"]:not([data-guest])`))
+    ${[...document.querySelectorAll('#nav a')].filter(a => !document.querySelector(`#tabs a[data-route="${a.dataset.route}"]:not([data-guest])`) && !('user' in a.dataset))
       .map(a => `<a href="${a.getAttribute('href')}"><i>${a.querySelector('i').textContent}</i> ${esc(a.querySelector('span').textContent)}</a>`).join('')}`;
   document.body.appendChild(dlg);
   dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-x], a')) dlg.close(); });
@@ -148,6 +164,7 @@ function updateIndicators() {
 function showLogin(message = '') {
   if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.error(e); } }
   cleanup = null;
+  routeSeq++;
   document.body.classList.add('logged-out');
   document.getElementById('logout').hidden = true;
   renderEntry(view, message);
@@ -160,12 +177,31 @@ document.getElementById('logout').addEventListener('click', async () => {
   location.reload();
 });
 
+function applyAccess(auth) {
+  store.owner = !!auth.owner;
+  const cl = document.body.classList;
+  cl.toggle('guest', store.scope !== 'full');
+  cl.toggle('visitor', store.scope === 'match');
+  cl.toggle('user', store.scope === 'user');
+  cl.toggle('owner', store.owner);
+}
+
 async function boot() {
   const auth = await api('/api/auth/status').catch(() => ({ enabled: false, logged_in: true }));
   document.getElementById('logout').hidden = !(auth.enabled && auth.logged_in);
   if (auth.enabled && !auth.logged_in) { needLogin = true; showLogin(); return; }
   store.scope = auth.scope || 'full';
-  document.body.classList.toggle('guest', store.scope === 'match');
+  store.user = auth.user || null;
+  if (!auth.in_match) store.match = null;
+  applyAccess(auth);
+  let lastMatch = store.match?.id;
+  store.on(async (kind) => {
+    if (kind !== 'match' || store.scope === 'full' || store.match?.id === lastMatch) return;
+    lastMatch = store.match?.id;
+    applyAccess(await api('/api/auth/status').catch(() => ({})));
+    // a partida acabou de entrar ou sair do ar para esta conta: a tela atual pode não valer mais
+    if (store.scope === 'user' && ['match', 'phone', 'watch', 'role'].includes(currentPath())) route();
+  });
   store.on(updateIndicators);
   store.on(updateNav);
   window.addEventListener('hashchange', () => { if (!needLogin) route(); });

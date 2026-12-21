@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Any
+
 from fastapi import Request
 from starlette.requests import HTTPConnection
 
-from beach_referee.api.auth import COOKIE
+from beach_referee.api.auth import COOKIE, MATCH_COOKIE
 from beach_referee.api.state import AppState
 
 
@@ -17,9 +20,31 @@ def from_internet(conn: HTTPConnection) -> bool:
     return "tailscale-funnel-request" in conn.headers
 
 
-def access_scope(conn: HTTPConnection) -> str | None:
-    """"full", "match" ou None para um pedido HTTP ou WebSocket."""
-    st = conn.app.state.core
+@dataclass(frozen=True)
+class Access:
+    role: str  # "full" (senha do painel), "user" (conta) ou "match" (só ID + senha da partida)
+    in_match: bool  # pode ver, filmar e marcar pontos na partida em andamento
+    owner: bool = False  # criou a partida em andamento
+    user: dict[str, Any] | None = None
+
+
+def get_access(conn: HTTPConnection) -> Access | None:
+    """Quem está pedindo (HTTP ou WebSocket). None: ninguém reconhecido."""
+    st: AppState = conn.app.state.core
     if from_internet(conn) and not st.auth.enabled:
         return None  # painel sem senha nunca fica aberto à internet
-    return st.access(conn.cookies.get(COOKIE))
+    session = conn.cookies.get(COOKIE)
+    if st.auth.check_token(session):
+        return Access("full", True)
+    match = st.match
+    invited = st.auth.check_match_token(conn.cookies.get(MATCH_COOKIE), match.id if match else None)
+    user = st.auth.users.from_token(session)
+    if user:
+        owner = match is not None and match.owner == user["id"]
+        return Access("user", owner or invited, owner, user)
+    return Access("match", True) if invited else None
+
+
+def can_see_match(conn: HTTPConnection) -> bool:
+    who = get_access(conn)
+    return who is not None and who.in_match

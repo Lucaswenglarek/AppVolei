@@ -24,11 +24,12 @@ from beach_referee.api import (
     routes_match,
     routes_phone,
     routes_replay,
+    routes_users,
     routes_validation,
     routes_vision,
 )
-from beach_referee.api.auth import PUBLIC_PATHS, match_allows
-from beach_referee.api.deps import access_scope, core
+from beach_referee.api.auth import PUBLIC_PATHS, allows
+from beach_referee.api.deps import core, get_access
 from beach_referee.api.state import AppState
 from beach_referee.video import CameraConfig, VideoSource, create_source
 
@@ -37,7 +38,16 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 DOCS_PATHS = ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect")
 MAX_LOGIN_BYTES = 4096
+MAX_USER_BYTES = 65536
 RECORDING_MODES = ("none", "record_full", "record_then_analyze")
+
+
+def small_body(request: Request, limit: int) -> bool:
+    """Recusa corpo grande ou de tamanho não informado antes de lê-lo."""
+    if "transfer-encoding" in request.headers:
+        return False
+    size = request.headers.get("content-length", "0")
+    return size.isdecimal() and int(size) <= limit
 
 
 class RevalidatingStaticFiles(StaticFiles):
@@ -91,18 +101,17 @@ def create_app(
         """Com senha definida, toda a API (inclusive vídeo e imagens) exige a sessão."""
         path = request.url.path
         if path.startswith("/api/") and path not in PUBLIC_PATHS:
-            scope = access_scope(request)
-            if scope is None:
-                return JSONResponse({"detail": "Entre com a senha do painel", "auth": True}, status_code=401)
-            if scope == "match" and not match_allows(request.method, path):
-                return JSONResponse({"detail": "A senha da partida não dá acesso a isto"}, status_code=403)
-        elif path in DOCS_PATHS and access_scope(request) != "full":
+            who = get_access(request)
+            if who is None:
+                return JSONResponse({"detail": "Entre para continuar", "auth": True}, status_code=401)
+            if not allows(who.role, who.in_match, who.owner, request.method, path):
+                return JSONResponse({"detail": "Seu acesso não permite isto"}, status_code=403)
+            if who.role != "full" and not small_body(request, MAX_USER_BYTES):
+                return JSONResponse({"detail": "Pedido grande demais"}, status_code=413)
+        elif path in DOCS_PATHS and getattr(get_access(request), "role", None) != "full":
             return JSONResponse({"detail": "Entre com a senha do painel"}, status_code=401)
-        elif path == "/api/auth/login":
-            # rota aberta a qualquer um: não aceitar corpo grande nem de tamanho desconhecido
-            size = request.headers.get("content-length", "")
-            if not size.isdecimal() or int(size) > MAX_LOGIN_BYTES:
-                return JSONResponse({"detail": "Pedido inválido"}, status_code=413)
+        elif path in PUBLIC_PATHS and not small_body(request, MAX_LOGIN_BYTES):
+            return JSONResponse({"detail": "Pedido grande demais"}, status_code=413)
         resp = await call_next(request)
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -110,6 +119,7 @@ def create_app(
         return resp
 
     app.include_router(routes_auth.router)
+    app.include_router(routes_users.router)
     app.include_router(routes_camera.router)
     app.include_router(routes_phone.router)
     app.include_router(routes_court.router)
@@ -152,29 +162,36 @@ def create_app(
     async def ws(websocket: WebSocket):
         """Envia placar e status da câmera em tempo real para a interface."""
         st: AppState = websocket.app.state.core
-        if access_scope(websocket) is None:
+        who = get_access(websocket)
+        if who is None:
             await websocket.close(code=4401)
             return
         await websocket.accept()
         last_version = -1
+        checked = 0.0
         last_camera = 0.0
         last_vision = 0.0
         loop = asyncio.get_running_loop()
         try:
             while True:
                 now = loop.time()
+                if now - checked >= 1.0 or st.version != last_version:
+                    checked = now
+                    before, who = who, get_access(websocket)
+                    if who is None:  # senha trocada, conta bloqueada ou partida encerrada
+                        await websocket.close(code=4401)
+                        return
+                    if who.in_match != before.in_match:
+                        last_version = -1
                 if st.version != last_version:
                     last_version = st.version
                     with st.lock:
-                        match = st.match.state() if st.match else None
+                        match = st.match.state() if st.match and who.in_match else None
                     await websocket.send_json({"type": "match", "match": match, "version": last_version})
-                if now - last_camera >= 1.0:
+                if who.in_match and now - last_camera >= 1.0:
                     last_camera = now
-                    if access_scope(websocket) is None:  # senha trocada ou partida encerrada
-                        await websocket.close(code=4401)
-                        return
                     await websocket.send_json({"type": "camera", "camera": st.camera.status()})
-                if now - last_vision >= 0.4:
+                if who.in_match and now - last_vision >= 0.4:
                     last_vision = now
                     await websocket.send_json({"type": "vision", "vision": routes_vision.vision_status(st)})
                 await asyncio.sleep(0.1)

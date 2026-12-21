@@ -26,7 +26,9 @@ export const store = {
   camera: null,
   vision: null,
   connected: false,
-  scope: 'full', // 'match' = entrou com a senha da partida
+  scope: 'full', // 'user' = conta; 'match' = entrou com a senha da partida
+  owner: false, // a conta criou a partida em andamento
+  user: null,
   listeners: new Set(),
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
   emit(kind) { for (const fn of this.listeners) { try { fn(kind, this); } catch (e) { console.error(e); } } },

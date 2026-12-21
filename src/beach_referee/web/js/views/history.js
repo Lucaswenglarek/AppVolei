@@ -1,10 +1,10 @@
-import { api, attempt, esc } from '../api.js';
+import { api, attempt, esc, store } from '../api.js';
 
 const STATUS = { finished: 'Encerrada', in_progress: 'Em andamento', paused: 'Pausada' };
 
 export async function render(el) {
   el.innerHTML = `<div class="page-head"><div><h1>Histórico</h1>
-      <p>Partidas salvas neste computador. "Abrir" volta a partida para a tela Partida.</p></div></div>
+      <p>${store.scope === 'full' ? 'Partidas salvas neste computador. "Abrir" volta a partida para a tela Partida.' : 'Partidas que você criou.'}</p></div></div>
     <section class="card"><div id="list" class="scroll-x"></div></section>
     <dialog id="detail"></dialog>`;
   const list = el.querySelector('#list');
@@ -19,14 +19,14 @@ export async function render(el) {
     list.innerHTML = `<table><thead><tr><th>Data</th><th>Partida</th><th>Sets</th><th>Status</th><th></th></tr></thead><tbody>
       ${items.map(m => `<tr>
         <td style="white-space:nowrap">${new Date(m.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td>
-        <td>${esc(m.team_a)} × ${esc(m.team_b)}${m.winner ? ` <span class="tag ${m.winner}">venceu ${esc(m.winner === 'A' ? m.team_a : m.team_b)}</span>` : ''}</td>
+        <td>${esc(m.team_a)} × ${esc(m.team_b)}${m.winner ? ` <span class="tag ${m.winner}">venceu ${esc(m.winner === 'A' ? m.team_a : m.team_b)}</span>` : ''}${m.created_by ? `<div class="small muted" data-full>criada por ${esc(m.created_by)}</div>` : ''}</td>
         <td>${(m.sets || []).map(s => s.join('–')).join(' · ')}</td>
         <td><span class="pill ${m.status === 'finished' ? '' : 'ok'}" style="padding:2px 8px;font-size:12px">${m.status === 'finished' ? '' : '<i class="dot"></i>'}${STATUS[m.status] || m.status || ''}</span></td>
         <td><div class="row" style="justify-content:flex-end;gap:4px;flex-wrap:nowrap">
           <button class="small" data-view="${m.id}" title="Ver os pontos">Ver</button>
-          <button class="small" data-open="${m.id}" title="Abrir na tela Partida">Abrir</button>
+          <button class="small" data-full data-open="${m.id}" title="Abrir na tela Partida">Abrir</button>
           <a class="btn small" href="/api/matches/${encodeURIComponent(m.id)}/report.csv" title="Baixar relatório CSV">CSV</a>
-          <button class="small ghost icon danger" data-del="${m.id}" title="Excluir do histórico">✕</button>
+          <button class="small ghost icon danger" data-full data-del="${m.id}" title="Excluir do histórico">✕</button>
         </div></td></tr>`).join('')}
       </tbody></table>`;
   };

@@ -28,7 +28,7 @@ export async function render(el) {
         </div>
         <div class="card" style="margin-top:16px">
           <div class="row"><h2 style="margin:0">Arbitragem automática</h2><span class="spacer"></span>
-            <select id="ref-mode" ${store.scope === 'match' ? 'disabled' : ''} style="width:auto">
+            <select id="ref-mode" ${store.scope === 'full' ? '' : 'disabled'} style="width:auto">
               <option value="off">Desligada (só mostra)</option>
               <option value="assist">Assistida (operador confirma)</option>
               <option value="auto">Automática (revisão só se houver dúvida)</option>
@@ -46,7 +46,7 @@ export async function render(el) {
         </div>
       </section>
       <section><div id="board"></div>
-        <div class="card" id="access" data-full style="margin-top:16px" hidden>
+        <div class="card" id="access" data-own style="margin-top:16px" hidden>
           <h2>Acesso a esta partida</h2>
           <p class="small muted" id="acc-txt"></p>
           <form class="row" id="acc-form">
@@ -72,7 +72,7 @@ export async function render(el) {
     const r = await attempt(() => api('/api/auth/match', { method: 'PUT', body: { password } }), msg);
     if (r) { el.querySelector('#acc-form').reset(); paintAccess(r); }
   };
-  if (store.scope !== 'match') {
+  if (store.scope === 'full' || store.owner) {
     api('/api/auth/match').then(paintAccess).catch(() => {});
     el.querySelector('#acc-form').addEventListener('submit', (e) => { e.preventDefault(); setAccess(e.target.password.value, 'Senha da partida definida'); });
     el.querySelector('#acc-del').addEventListener('click', () => setAccess('', 'Senha da partida removida'));
@@ -144,15 +144,15 @@ export async function render(el) {
         <button id="undo" ${m.points.length ? '' : 'disabled'}>↶ Desfazer último</button>
         <button id="swap" ${finished ? 'disabled' : ''}>⇄ Trocar lados</button>
         ${paused ? '<button id="resume" class="primary">▶ Retomar</button>' : `<button id="pause" ${finished ? 'disabled' : ''}>❚❚ Pausar</button>`}
-        <button id="end" data-full class="danger" ${finished ? 'disabled' : ''}>■ Encerrar</button>
-        <button id="reset" data-full class="ghost">Reiniciar</button>
-        <button id="close" data-full class="ghost">Sair</button>
+        <button id="end" data-own class="danger" ${finished ? 'disabled' : ''}>■ Encerrar</button>
+        <button id="reset" data-own class="ghost">Reiniciar</button>
+        <button id="close" data-own class="ghost">Sair</button>
       </div>
       <p class="small muted" style="margin-top:10px"><span class="kbd">←</span> <span class="kbd">→</span> ponto do lado ·
         <span class="kbd">Z</span> desfazer · <span class="kbd">?</span> todos os atalhos</p>
       <div class="card" style="margin-top:12px">
         <div class="row"><h2 style="margin:0">Histórico de pontos</h2><span class="spacer"></span>
-          <a class="small" data-full href="/api/matches/${encodeURIComponent(m.id)}/report.csv">Exportar CSV</a></div>
+          <a class="small" data-own href="/api/matches/${encodeURIComponent(m.id)}/report.csv">Exportar CSV</a></div>
         <ul class="points">${list || '<li class="empty">Nenhum ponto ainda. Use +1 ponto ou as setas ← →.</li>'}</ul>
       </div>`;
 

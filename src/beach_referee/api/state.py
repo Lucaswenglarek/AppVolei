@@ -74,10 +74,6 @@ class AppState:
         m = self.match
         return m.id if m else None
 
-    def access(self, token: str | None) -> str | None:
-        """"full", "match" (senha da partida em andamento) ou None."""
-        return self.auth.scope(token, self.match_id)
-
     # ---------------------------------------------------------------- análise
     def _meta(self) -> dict[str, Any]:
         return {

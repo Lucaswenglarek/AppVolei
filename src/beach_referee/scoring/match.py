@@ -95,6 +95,7 @@ class Match:
         self.created_at = created_at or _now()
         self.updated_at = self.created_at
         self.court = court
+        self.owner: str | None = None  # conta que criou (None: administrador)
         self.events: list[PointEvent] = []
         self.pending: list[PendingReview] = []
         self.paused = False
@@ -370,6 +371,7 @@ class Match:
             "team_a": self.team_a,
             "team_b": self.team_b,
             "court": self.court,
+            "owner": self.owner,
             "rules": self.rules.to_dict(),
             "first_server": self.first_server,
             "team_a_side": self.team_a_side,
@@ -407,6 +409,7 @@ class Match:
         )
         m.updated_at = d.get("updated_at", m.created_at)
         m.ended_at = d.get("ended_at")
+        m.owner = d.get("owner")
         m.paused = bool(d.get("paused", False))
         m.ended_manually = bool(d.get("ended_manually", False))
         m.side_flip = bool(d.get("side_flip", False))

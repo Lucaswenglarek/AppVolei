@@ -5,52 +5,74 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from beach_referee.api.auth import COOKIE, SESSION_DAYS, AuthError, match_code
-from beach_referee.api.deps import access_scope, core, from_internet
+from beach_referee.api.auth import (
+    COOKIE,
+    MATCH_COOKIE,
+    MATCH_SESSION_DAYS,
+    SAME_PASSWORD,
+    SESSION_DAYS,
+    AuthError,
+    match_code,
+)
+from beach_referee.api.deps import core, from_internet, get_access
 
 router = APIRouter(prefix="/api/auth", tags=["acesso"])
 
 
-def _client(request: Request) -> str:
+def client_of(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
-def _set_cookie(request: Request, resp: Response, token: str) -> None:
+def set_session(request: Request, resp: Response, token: str, name: str = COOKIE, days: int = SESSION_DAYS) -> None:
     # atrás do Tailscale Serve o uvicorn lê o X-Forwarded-Proto e o esquema chega como https
-    resp.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="strict",
+    resp.set_cookie(name, token, max_age=days * 86400, httponly=True, samesite="strict",
                     secure=request.url.scheme == "https", path="/")
 
 
 @router.get("/status")
 def status(request: Request):
     st = core(request)
-    scope = access_scope(request)
-    return {**st.auth.status(), "logged_in": scope is not None, "scope": scope,
-            "match_code": match_code(st.match_id) if scope and st.match_id else None}
+    who = get_access(request)
+    user = who.user if who else None
+    return {
+        **st.auth.status(),
+        "logged_in": who is not None,
+        "scope": who.role if who else None,
+        "in_match": bool(who and who.in_match and st.match_id),
+        "owner": bool(who and who.owner),
+        "user": st.auth.users.public(user) if user else None,
+        "registration_open": st.auth.enabled and st.auth.users.registration_open,
+        "match_code": match_code(st.match_id) if who and who.in_match and st.match_id else None,
+    }
 
 
 class LoginIn(BaseModel):
     password: str
-    code: str = ""  # ID da partida; vazio = senha do painel
+    code: str = ""  # ID da partida
+    username: str = ""  # conta; sem ID e sem usuário vale a senha do painel
 
 
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response):
     st = core(request)
-    if from_internet(request) and not body.code and not st.auth.strong:
+    if from_internet(request) and not body.code and not body.username and not st.auth.strong:
         raise HTTPException(403, "Pela internet, a senha do painel precisa de 12 caracteres ou mais. "
                                  "Troque-a no computador, em Configurações, ou entre com o ID da partida")
     try:
-        token = st.auth.login(_client(request), body.password, st.match_id, body.code)
+        token = st.auth.login(client_of(request), body.password, st.match_id, body.code, body.username)
     except AuthError as e:
         raise HTTPException(401, str(e)) from e
-    _set_cookie(request, response, token)
+    if body.code.strip():  # a sessão da conta, se houver, continua
+        set_session(request, response, token, MATCH_COOKIE, MATCH_SESSION_DAYS)
+    else:
+        set_session(request, response, token)
     return {"ok": True}
 
 
 @router.post("/logout")
 def logout(response: Response):
     response.delete_cookie(COOKIE, path="/")
+    response.delete_cookie(MATCH_COOKIE, path="/")
     return {"ok": True}
 
 
@@ -69,7 +91,7 @@ def set_password(body: PasswordIn, request: Request, response: Response):
         auth.set_password(body.new)
     except AuthError as e:
         raise HTTPException(422, str(e)) from e
-    _set_cookie(request, response, auth.issue_token())  # quem trocou continua dentro
+    set_session(request, response, auth.issue_token())  # quem trocou continua dentro
     return auth.status()
 
 
@@ -90,6 +112,10 @@ def set_match_access(body: MatchPasswordIn, request: Request):
     st = core(request)
     if st.match_id is None:
         raise HTTPException(409, "Nenhuma partida em andamento")
+    who = get_access(request)
+    # só o administrador recebe este aviso: para uma conta, ele revelaria a senha do painel
+    if body.password and who and who.role == "full" and st.auth.verify(body.password):
+        raise HTTPException(422, SAME_PASSWORD)
     try:
         if body.password:
             st.auth.set_match_password(st.match_id, body.password)

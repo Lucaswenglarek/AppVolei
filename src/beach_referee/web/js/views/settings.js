@@ -1,4 +1,4 @@
-import { api, attempt, toast } from '../api.js';
+import { api, attempt, esc, toast } from '../api.js';
 
 export async function render(el) {
   const [s, health, auth] = await Promise.all([api('/api/settings'), api('/api/health'), api('/api/auth/status')]);
@@ -61,6 +61,12 @@ export async function render(el) {
         </form>
         <p class="help">Esqueceu a senha? No computador do sistema, rode <code>python -m beach_referee --clear-password</code>.</p>
       </section>
+      <section class="card stack" id="users">
+        <h2>Contas</h2>
+        <label class="inl"><input type="checkbox" id="reg-open"> Qualquer pessoa com o endereço pode criar conta</label>
+        <div class="scroll-x" id="user-list"></div>
+        <p class="help">Contas criam partidas e veem só as próprias. Câmera, quadra e configurações continuam só com a senha do painel.</p>
+      </section>
     </div>`;
   const f = el.querySelector('#f');
   const radio = f.querySelector(`input[name=recording_mode][value="${s.recording_mode}"]`);
@@ -69,6 +75,42 @@ export async function render(el) {
   f.stream_max_fps.value = s.stream_max_fps;
   f.stream_jpeg_quality.value = s.stream_jpeg_quality;
   f.replay_enabled.checked = s.replay_enabled !== false;
+
+  // ----- contas
+  const list = el.querySelector('#user-list');
+  const reg = el.querySelector('#reg-open');
+  const paintUsers = (r) => {
+    if (!r) return;
+    reg.checked = r.registration_open;
+    reg.disabled = !auth.enabled;
+    list.innerHTML = !auth.enabled ? '<p class="small muted">Defina a senha do painel para liberar as contas.</p>'
+      : !r.users.length ? '<p class="small muted">Ninguém criou conta ainda.</p>'
+        : `<table><tbody>${r.users.map(u => `<tr><td>${esc(u.name)}<div class="small muted">${esc(u.username)}${u.blocked ? ' · bloqueada' : ''}</div></td>
+          <td><div class="row" style="justify-content:flex-end;gap:4px">
+            <button class="small" data-act="pw" data-id="${u.id}" data-name="${esc(u.username)}">Nova senha</button>
+            <button class="small" data-act="${u.blocked ? 'unblock' : 'block'}" data-id="${u.id}">${u.blocked ? 'Desbloquear' : 'Bloquear'}</button>
+            <button class="small ghost danger" data-act="del" data-id="${u.id}" data-name="${esc(u.username)}">Excluir</button></div></td></tr>`).join('')}</tbody></table>`;
+  };
+  paintUsers(await api('/api/users').catch(() => null));
+  reg.addEventListener('change', async () => {
+    const r = await attempt(() => api('/api/users/registration', { method: 'PUT', body: { open: reg.checked } }), 'Cadastro atualizado');
+    if (r) paintUsers(r); else reg.checked = !reg.checked;
+  });
+  list.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const { act, id, name } = b.dataset;
+    let opts = { method: 'PUT', body: { blocked: act === 'block' } };
+    if (act === 'pw') {
+      const password = prompt(`Nova senha para ${name} (8 caracteres ou mais):`);
+      if (!password) return;
+      opts = { method: 'PUT', body: { password } };
+    } else if (act === 'del') {
+      if (!confirm(`Excluir a conta ${name}? As partidas dela continuam no seu Histórico.`)) return;
+      opts = { method: 'DELETE' };
+    }
+    paintUsers(await attempt(() => api(`/api/users/${id}`, opts), 'Conta atualizada'));
+  });
 
   // ----- senha
   const paintAuth = (a) => {

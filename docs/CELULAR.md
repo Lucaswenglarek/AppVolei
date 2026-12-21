@@ -15,7 +15,7 @@ rede: 720p usa em torno de 20 Mbps. Não há som. Para a melhor qualidade possí
 aplicativo de câmera do celular e envie o vídeo em **Validação** depois.
 
 ## Entrar na partida
-1. **Quem organiza** entra com a senha do painel, cria a partida e define a senha dela (exige que
+1. **Quem organiza** entra com a própria conta (ou a senha do painel), cria a partida e define a senha dela (exige que
    o painel tenha senha). Aparecem o **ID da partida** e o botão **Convidar**, que envia um link
    com o ID já preenchido. A senha não vai no link.
 2. **Os outros celulares** abrem o endereço, tocam em **Entrar em uma partida** e digitam o ID e a

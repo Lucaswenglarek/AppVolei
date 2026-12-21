@@ -4,22 +4,24 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from beach_referee.api.auth import AuthError
-from beach_referee.api.deps import core
+from beach_referee.api.auth import SAME_PASSWORD, AuthError
+from beach_referee.api.deps import Access, core, get_access
 from beach_referee.scoring import PRESETS, Match, MatchError, MatchRules
 
 router = APIRouter(prefix="/api", tags=["match"])
+IDLE_MATCH = timedelta(minutes=30)
 
 
 class NewMatchIn(BaseModel):
-    team_a: str = "Equipe A"
-    team_b: str = "Equipe B"
+    team_a: str = Field(default="Equipe A", max_length=40)
+    team_b: str = Field(default="Equipe B", max_length=40)
     preset: str | None = "oficial"
     rules: dict[str, Any] | None = None
     first_server: Literal["A", "B"] = "A"
@@ -56,6 +58,19 @@ def _mutate(request: Request, fn):
         return m.state()
 
 
+def _busy(current: Match | None, who: Access) -> bool:
+    """Uma conta não derruba a partida de outra pessoa, a não ser que esteja parada há tempo."""
+    if who.role == "full" or current is None or current.status == "finished" or who.owner:
+        return False
+    try:
+        last = datetime.fromisoformat(current.updated_at)
+    except (TypeError, ValueError):
+        return False
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - last < IDLE_MATCH
+
+
 @router.get("/presets")
 def presets():
     return {k: v for k, v in PRESETS.items()}
@@ -63,15 +78,18 @@ def presets():
 
 @router.get("/match")
 def get_match(request: Request):
-    m = core(request).match
-    return m.state() if m else None
+    m, who = core(request).match, get_access(request)
+    return m.state() if m and who and who.in_match else None
 
 
 @router.post("/match")
 def new_match(body: NewMatchIn, request: Request):
     st = core(request)
+    who = get_access(request)
+    if who is None:
+        raise HTTPException(401, "Entre para continuar")
     try:
-        if body.rules:
+        if body.rules and who.role == "full":
             rules = MatchRules.from_dict(body.rules)
         elif body.preset and body.preset in PRESETS:
             rules = MatchRules.from_dict(PRESETS[body.preset]["rules"])
@@ -80,6 +98,9 @@ def new_match(body: NewMatchIn, request: Request):
     except (TypeError, ValueError) as e:
         raise HTTPException(422, f"Regras inválidas: {e}") from e
     with st.lock:
+        if _busy(st.match, who):
+            raise HTTPException(409, "Já há uma partida de outra pessoa em andamento. Espere terminar "
+                                     "ou peça o ID e a senha para entrar nela")
         match = Match(
             team_a=body.team_a,
             team_b=body.team_b,
@@ -89,6 +110,9 @@ def new_match(body: NewMatchIn, request: Request):
             review_threshold=float(st.settings.get("review_threshold", 0.85)),
             court=st.court.name if st.court else None,
         )
+        if who.role == "full" and body.password and st.auth.verify(body.password):
+            raise HTTPException(422, SAME_PASSWORD)
+        match.owner = who.user["id"] if who.user else None
         if body.password:  # antes de trocar: senha inválida não encerra a partida atual
             try:
                 st.auth.set_match_password(match.id, body.password)
@@ -190,7 +214,11 @@ def close(request: Request):
 @router.get("/matches")
 def list_matches(request: Request):
     out = []
+    who, users = get_access(request), core(request).auth.users
     for d in core(request).matches.list():
+        if not _mine(who, d.get("owner")):
+            continue
+        author = users.get(d.get("owner"))
         out.append(
             {
                 "id": d["id"],
@@ -199,13 +227,25 @@ def list_matches(request: Request):
                 "created_at": d.get("created_at"),
                 "ended_at": d.get("ended_at"),
                 "court": d.get("court"),
+                "created_by": author["username"] if author else None,
                 **d.get("summary", {}),
             }
         )
     return out
 
 
+def _mine(who: Access | None, owner: str | None) -> bool:
+    return who is not None and (who.role == "full" or (who.user is not None and owner == who.user["id"]))
+
+
 def _load(request: Request, match_id: str) -> Match:
+    m = _find(request, match_id)
+    if not _mine(get_access(request), m.owner):
+        raise HTTPException(404, "Partida não encontrada")
+    return m
+
+
+def _find(request: Request, match_id: str) -> Match:
     st = core(request)
     if st.match is not None and st.match.id == match_id:
         return st.match

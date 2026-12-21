@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from beach_referee.api.deps import access_scope, core
+from beach_referee.api.deps import can_see_match, core
 from beach_referee.api.state import AppState
 from beach_referee.video import CameraConfig, available_kinds
 from beach_referee.video.synthetic import SyntheticSource
@@ -117,7 +117,7 @@ async def stream(request: Request, overlay: bool = True, max_frames: int | None 
                 break
             if time.monotonic() - checked > 1.0:  # a sessão pode acabar com o vídeo aberto
                 checked = time.monotonic()
-                if access_scope(request) is None:
+                if not can_see_match(request):
                     break
             f = st.camera.latest_frame()
             now = time.monotonic()

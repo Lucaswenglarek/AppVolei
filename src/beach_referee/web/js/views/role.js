@@ -4,11 +4,12 @@ import { api, esc, store, toast } from '../api.js';
 export async function render(el) {
   const [auth, match] = await Promise.all([api('/api/auth/status'), api('/api/match')]);
   store.match = match;
-  const full = store.scope !== 'match';
+  const visitor = store.scope === 'match';
+  const full = store.scope === 'full' || store.owner;
   const access = full && match ? await api('/api/auth/match').catch(() => null) : null;
   if (!match) {
     el.innerHTML = `<div class="entry"><h1>Nenhuma partida</h1><p class="muted">Crie uma partida para filmar ou assistir.</p>
-      ${full ? '<a class="btn primary choice" href="#/"><b>Criar partida</b></a>' : ''}</div>`;
+      ${visitor ? '' : '<a class="btn primary choice" href="#/"><b>Criar partida</b></a>'}</div>`;
     return undefined;
   }
   const code = auth.match_code;
@@ -23,7 +24,8 @@ export async function render(el) {
         <p class="small muted">${!full ? 'Para entrar, a pessoa também precisa da senha da partida.'
           : access?.enabled ? 'Envie o convite e passe a senha da partida.'
             : 'Esta partida está sem senha, então ninguém entra pelo ID. <a href="#/match">Criar senha</a>'}</p>
-      </section></div>`;
+      </section>
+      ${visitor ? '<a class="btn ghost small" href="#/conta">Entrar na minha conta</a>' : ''}</div>`;
   el.querySelector('#share').addEventListener('click', async () => {
     const url = `${location.origin}/#/entrar?p=${code}`;
     try {

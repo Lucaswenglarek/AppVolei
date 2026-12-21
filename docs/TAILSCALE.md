@@ -70,7 +70,7 @@ Instale o Tailscale no celular ou notebook, entre na mesma conta, abra o endere�
 `https://...ts.net` e digite a senha. A sessão dura 30 dias.
 
 Para outra pessoa: compartilhe o computador com ela (*Share* no painel do Tailscale) e passe
-a senha. A senha é uma só para todos; não há usuários separados.
+a senha. Ela é só de quem administra; as outras pessoas criam a própria conta na tela de entrada.
 
 ## Manter no ar
 
@@ -103,7 +103,8 @@ tailscale serve --bg 8000
 
 O que protege o painel aberto: sem senha definida, nada responde pela internet; 5 erros em
 1 minuto bloqueiam o endereço por 60 s; muitos erros somados travam novas entradas por alguns
-instantes; quem entra pelo ID só alcança a partida em andamento. Deixe ligado só quando precisar.
+instantes; quem entra pelo ID só alcança a partida em andamento, e cada
+conta só as próprias partidas. O cadastro é livre; feche-o em *Configurações → Contas*. Deixe ligado só quando precisar.
 
 ## Problemas comuns
 

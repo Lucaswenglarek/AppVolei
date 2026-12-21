@@ -268,7 +268,7 @@ button.icon { padding: 4px 8px; min-width: 30px; justify-content: center; }
 .phone-hint { position: absolute; inset: auto 0 12px; text-align: center; padding: 0 12px; text-shadow: 0 1px 4px #000; }
 
 /* ---------- acesso só à partida ---------- */
-body.guest [data-full], body.guest #nav { display: none !important; }
+body.guest [data-full], body.guest:not(.owner) [data-own], body.visitor [data-member], body:not(.user) [data-user] { display: none !important; }
 body.guest #shortcuts { display: none; }
 @media (max-width: 900px) {
   .match-layout { grid-template-columns: minmax(0, 1fr); }
@@ -311,7 +311,7 @@ form .choice { min-height: 52px; align-items: center; }
   #tabs i { font-style: normal; font-size: 19px; line-height: 1; width: auto; }
   #tabs span { flex: none; }
   #tabs .nav-badge { position: absolute; top: 2px; left: 55%; }
-  .guest #tabs [data-guest] { display: flex; }
+  .visitor #tabs [data-guest] { display: flex; }
   main { padding: 14px max(14px, env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   input, select { font-size: 16px; min-height: 44px; } /* abaixo de 16px o iPhone dá zoom ao tocar */
   input[type=checkbox], input[type=radio] { min-height: 0; width: 20px; height: 20px; }

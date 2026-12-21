@@ -1,4 +1,5 @@
-import { api, attempt, esc, store, cameraLevel } from '../api.js';
+import { api, esc, store, cameraLevel } from '../api.js';
+import { bindMatchForm, matchForm } from './match-form.js';
 
 const MODE = { off: 'desligada (só mostra)', assist: 'assistida (você confirma cada ponto)', auto: 'automática (dúvidas vão para revisão)' };
 
@@ -7,9 +8,6 @@ export async function render(el) {
     api('/api/presets'), api('/api/court'), api('/api/match'), api('/api/auth/status'),
   ]);
   if (store.match === undefined) store.match = current;
-  const presetOpts = Object.entries(presets)
-    .map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
-
   el.innerHTML = `
     <div class="page-head"><div><h1>Início</h1>
       <p>Prepare a câmera e a quadra, depois inicie a partida.</p></div></div>
@@ -33,24 +31,7 @@ export async function render(el) {
       ${card('#/settings', '⚙', 'Configurações', 'Revisão, replay, senha e vídeo')}
     </div>`;
 
-  const formHtml = `
-    <form id="new-match" class="stack">
-      <div class="fields">
-        <div><label for="ta">Equipe A</label><input id="ta" name="team_a" value="Equipe A" maxlength="40" required></div>
-        <div><label for="tb">Equipe B</label><input id="tb" name="team_b" value="Equipe B" maxlength="40" required></div>
-      </div>
-      <div><label for="pr">Formato</label><select id="pr" name="preset">${presetOpts}</select></div>
-      <div class="fields">
-        <div><label for="fs">Saque inicial</label>
-          <select id="fs" name="first_server"><option value="A">Equipe A</option><option value="B">Equipe B</option></select></div>
-        <div><label for="sd">Equipe A começa do lado</label>
-          <select id="sd" name="team_a_side"><option value="left">Esquerdo (na imagem)</option><option value="right">Direito (na imagem)</option></select></div>
-      </div>
-      <div><label for="mp">Senha da partida (para outros celulares entrarem)</label>
-        ${auth.enabled ? '<input id="mp" name="password" minlength="6" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Opcional, 6 caracteres ou mais">'
-          : '<p class="small muted" style="margin:0">Para usar, crie antes a senha do painel em <a href="#/settings">Configurações</a>.</p>'}</div>
-      <div class="row"><button class="primary" type="submit">Criar partida</button></div>
-    </form>`;
+  const formHtml = matchForm(presets, auth.enabled);
 
   // ---------------------------------------------------------------- partida
   // o cabeçalho (placar) é redesenhado a cada ponto; o formulário só quando a partida muda,
@@ -85,21 +66,9 @@ export async function render(el) {
         ? `<details style="margin-top:12px"><summary class="muted small" style="cursor:pointer">Criar outra partida</summary>
             <div style="margin-top:12px">${formHtml}</div></details>`
         : `<div style="margin-top:12px">${formHtml}</div>`;
-      bindForm();
+      bindMatchForm(formBox.querySelector('#new-match'));
     }
   };
-  const bindForm = () => {
-    const form = formBox.querySelector('#new-match');
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const m = store.match;
-      if (m && m.status !== 'finished' &&
-          !confirm('A partida em andamento fica salva no Histórico. Iniciar uma nova?')) return;
-      const r = await attempt(() => api('/api/match', { method: 'POST', body: Object.fromEntries(new FormData(form)) }));
-      if (r) { store.match = r; location.hash = '#/role'; }
-    });
-  };
-
   // ----------------------------------------------------- passos e status
   const setup = el.querySelector('#setup');
   const status = el.querySelector('#sys-status');

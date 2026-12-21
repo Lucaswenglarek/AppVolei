@@ -72,7 +72,7 @@ def test_ipv6_range_counts_as_one_client(monkeypatch, tmp_path):
     with pytest.raises(AuthError, match="Muitas"):
         a.login("2001:db8:1:2:ffff::9", "areia-quente")
     assert a.login("2001:db8:1:3::1", "areia-quente")
-    assert a._client_key("::ffff:1.2.3.4") == "1.2.3.4"
+    assert a.client_key("::ffff:1.2.3.4") == "1.2.3.4"
 
 
 def test_many_addresses_together_are_limited(monkeypatch, tmp_path):
