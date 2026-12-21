@@ -88,6 +88,8 @@ export const CAMERA_STATES = {
 
 export function cameraLevel(cam) {
   if (!cam) return ['', 'Câmera'];
+  // celular escolhido como câmera, mas ninguém filmando: é espera, não defeito
+  if (cam.config?.kind === 'phone' && ['connecting', 'error', 'signal_lost'].includes(cam.state)) return ['warn', 'Aguardando celular filmar'];
   const [lvl, label] = CAMERA_STATES[cam.state] || ['', cam.state];
   if (lvl === 'ok' && cam.issues && cam.issues.length) return ['warn', 'Câmera: qualidade baixa'];
   return [lvl, label];
