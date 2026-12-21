@@ -1,10 +1,20 @@
+import os
+import threading
 import time
 
 import cv2
 import numpy as np
 import pytest
 
-from beach_referee.video import CameraConfig, CameraManager, CameraState, SourceKind, VideoSource
+from beach_referee.video import (
+    CameraConfig,
+    CameraManager,
+    CameraState,
+    SourceError,
+    SourceKind,
+    VideoSource,
+    opencv_source,
+)
 from beach_referee.video.health import assess_frame, stream_issues
 from beach_referee.video.opencv_source import OpenCVSource
 from beach_referee.video.synthetic import SyntheticSource
@@ -127,6 +137,64 @@ def test_file_source_reads_and_ends(tmp_path):
         n += 1
     assert n == 10 and src.finished
     src.close()
+
+
+def _write_clip(path, n=10):
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 30, (160, 120))
+    assert w.isOpened()
+    for i in range(n):
+        w.write(np.full((120, 160, 3), i * 20, np.uint8))
+    w.release()
+
+
+def _frame_ids(cap):
+    ids = []
+    while True:
+        ok, img = cap.read()
+        if not ok:
+            return ids
+        ids.append(round(float(img.mean()) / 20))
+
+
+def test_rtsp_options_do_not_drop_first_frame_of_files(tmp_path, monkeypatch):
+    """Depois de uma conexão RTSP, os arquivos continuam com todos os quadros."""
+    monkeypatch.delenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", raising=False)
+    path = tmp_path / "clip.avi"
+    _write_clip(path)
+    with pytest.raises(SourceError):
+        OpenCVSource("rtsp://127.0.0.1:1/stream").open()
+    assert "OPENCV_FFMPEG_CAPTURE_OPTIONS" not in os.environ
+    cap = opencv_source.open_video_file(path)
+    assert _frame_ids(cap) == list(range(10))
+    cap.release()
+
+
+def test_file_opened_during_rtsp_connection_does_not_see_its_options(monkeypatch):
+    monkeypatch.delenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", raising=False)
+    seen = {}
+    connecting = threading.Event()
+
+    def fake_capture(target, *_):
+        seen[target] = os.environ.get("OPENCV_FFMPEG_CAPTURE_OPTIONS")
+        if target.startswith("rtsp"):
+            connecting.set()
+            time.sleep(0.3)  # conexão em andamento, com as opções no ambiente
+
+    monkeypatch.setattr(opencv_source.cv2, "VideoCapture", fake_capture)
+    t = threading.Thread(target=opencv_source._open_rtsp, args=("rtsp://camera", []))
+    t.start()
+    assert connecting.wait(5)
+    opencv_source.open_video_file("clip.avi")
+    t.join(5)
+    assert "nobuffer" in seen["rtsp://camera"]
+    assert seen["clip.avi"] is None
+
+
+def test_rtsp_keeps_user_ffmpeg_options(monkeypatch):
+    monkeypatch.setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;udp")
+    with pytest.raises(SourceError):
+        OpenCVSource("rtsp://127.0.0.1:1/stream").open()
+    assert os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] == "rtsp_transport;udp"
 
 
 def test_quality_assessment_flags_dark_and_flat_images():

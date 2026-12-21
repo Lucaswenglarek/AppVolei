@@ -21,6 +21,7 @@ from beach_referee.court import CourtCalibration
 from beach_referee.storage import read_json, safe_name, write_json
 from beach_referee.validation.annotations import Annotations
 from beach_referee.validation.report import analyze_video_for_report, compare, report_markdown
+from beach_referee.video.opencv_source import open_video_file
 
 VIDEO_EXT = (".mp4", ".avi", ".mov", ".mkv", ".m4v")
 SOURCES = ("videos", "clips")
@@ -31,7 +32,7 @@ class _Reader:
     preciso); para trás ou longe, reposiciona o arquivo."""
 
     def __init__(self, path: Path) -> None:
-        self.cap = cv2.VideoCapture(str(path))
+        self.cap = open_video_file(path)
         if not self.cap.isOpened():
             raise FileNotFoundError(str(path))
         self.next = 0
@@ -85,7 +86,7 @@ class VideoLibrary:
 
     def info(self, source: str, name: str) -> dict[str, Any]:
         p = self.path(source, name)
-        cap = cv2.VideoCapture(str(p))
+        cap = open_video_file(p)
         try:
             if not cap.isOpened():
                 raise ValueError(f"Não foi possível abrir o vídeo {name}")

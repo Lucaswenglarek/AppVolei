@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -12,6 +14,36 @@ import numpy as np
 from beach_referee.video.base import SourceError, VideoSource
 
 NETWORK_TIMEOUT_MS = 5000
+
+# O OpenCV só aceita opções do FFmpeg por esta variável de ambiente, que vale para o
+# processo inteiro e é lida a cada abertura.
+_FFMPEG_OPTIONS_ENV = "OPENCV_FFMPEG_CAPTURE_OPTIONS"
+# TCP evita perda de pacotes (artefatos) em Wi-Fi; buffer mínimo reduz latência.
+_RTSP_OPTIONS = "rtsp_transport;tcp|fflags;nobuffer"
+_ffmpeg_env_lock = threading.Lock()
+
+
+def open_video_file(path: str | Path) -> cv2.VideoCapture:
+    """Abre um arquivo de vídeo sem herdar as opções de RTSP.
+
+    Com "nobuffer" o FFmpeg descarta o primeiro quadro do arquivo, o que desloca em 1
+    todas as anotações quadro a quadro. Use sempre esta função para ler arquivos: a trava
+    impede a abertura enquanto uma conexão RTSP (até NETWORK_TIMEOUT_MS) usa as opções.
+    """
+    with _ffmpeg_env_lock:
+        return cv2.VideoCapture(str(path))
+
+
+def _open_rtsp(url: str, params: list[int]) -> cv2.VideoCapture:
+    """Abre a câmera com as opções de RTSP e restaura o ambiente em seguida."""
+    with _ffmpeg_env_lock:
+        if _FFMPEG_OPTIONS_ENV in os.environ:  # definido pelo usuário: respeitar
+            return cv2.VideoCapture(url, cv2.CAP_FFMPEG, params)
+        os.environ[_FFMPEG_OPTIONS_ENV] = _RTSP_OPTIONS
+        try:
+            return cv2.VideoCapture(url, cv2.CAP_FFMPEG, params)
+        finally:
+            os.environ.pop(_FFMPEG_OPTIONS_ENV, None)
 
 
 class OpenCVSource(VideoSource):
@@ -40,19 +72,20 @@ class OpenCVSource(VideoSource):
         target = self.target
         if self.is_file and not os.path.exists(str(target)):
             raise SourceError(f"Arquivo não encontrado: {target}")
-        if isinstance(target, str) and target.lower().startswith("rtsp"):
-            # TCP evita perda de pacotes (artefatos) em Wi-Fi; buffer mínimo reduz latência.
-            os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|fflags;nobuffer")
-
-        if isinstance(target, int) and sys.platform.startswith("win"):
+        if self.is_file:
+            cap = open_video_file(str(target))
+        elif isinstance(target, int) and sys.platform.startswith("win"):
             cap = cv2.VideoCapture(target, cv2.CAP_DSHOW)
-        elif isinstance(target, str) and not self.is_file:
+        elif isinstance(target, str):
             # Timeouts curtos: avisar rápido que a câmera de rede está inacessível.
             params = [
                 cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, NETWORK_TIMEOUT_MS,
                 cv2.CAP_PROP_READ_TIMEOUT_MSEC, NETWORK_TIMEOUT_MS,
             ]
-            cap = cv2.VideoCapture(target, cv2.CAP_FFMPEG, params)
+            if target.lower().startswith("rtsp"):
+                cap = _open_rtsp(target, params)
+            else:
+                cap = cv2.VideoCapture(target, cv2.CAP_FFMPEG, params)
         else:
             cap = cv2.VideoCapture(target)
 

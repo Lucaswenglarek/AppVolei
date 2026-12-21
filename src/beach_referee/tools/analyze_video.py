@@ -18,6 +18,7 @@ import cv2
 
 from beach_referee.court import CourtCalibration
 from beach_referee.storage import read_json
+from beach_referee.video.opencv_source import open_video_file
 from beach_referee.vision.factory import create_detector
 from beach_referee.vision.pipeline import AnalysisPipeline
 from beach_referee.vision.trajectories import TrajectoryRecorder
@@ -31,7 +32,7 @@ def analyze_video(
     detector_settings: dict | None = None,
     max_frames: int | None = None,
 ) -> dict:
-    cap = cv2.VideoCapture(video)
+    cap = open_video_file(video)
     if not cap.isOpened():
         raise SystemExit(f"Não foi possível abrir {video}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0

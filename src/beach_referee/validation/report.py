@@ -25,6 +25,7 @@ from beach_referee.court import CourtCalibration
 from beach_referee.court.model import classify_court_point
 from beach_referee.referee import RefereeEngine
 from beach_referee.validation.annotations import Annotations
+from beach_referee.video.opencv_source import open_video_file
 from beach_referee.vision.detector_classic import ClassicBallDetector
 from beach_referee.vision.pipeline import AnalysisPipeline
 
@@ -45,7 +46,7 @@ def analyze_video_for_report(
     review_threshold: float = 0.85,
 ) -> dict[str, Any]:
     """Roda detecção, rastreamento, contato e arbitragem em todos os quadros do vídeo."""
-    cap = cv2.VideoCapture(str(video))
+    cap = open_video_file(video)
     if not cap.isOpened():
         raise FileNotFoundError(f"Não foi possível abrir o vídeo: {video}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
