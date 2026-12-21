@@ -10,7 +10,7 @@ grava. O painel precisa ser aberto pelo endereço `https://...ts.net` do
 3. Em outro aparelho, abra **Quadra** e marque os 4 cantos na imagem.
 
 Com *Gravar a partida no computador* marcado, a partida vai para `data/videos` em arquivos de
-até 10 minutos e aparece em **Validação**. A gravação usa a imagem recebida, então depende da
+até 10 minutos e aparece em **Minhas partidas** só para quem criou a partida. A gravação usa a imagem recebida, então depende da
 rede: 720p usa em torno de 20 Mbps. Não há som. Para a melhor qualidade possível, grave com o
 aplicativo de câmera do celular e envie o vídeo em **Validação** depois.
 

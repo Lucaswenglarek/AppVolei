@@ -28,6 +28,10 @@ class SourceError(RuntimeError):
     pass
 
 
+class SourceWaiting(SourceError):
+    """A fonte está certa, só não começou (ex.: nenhum celular filmando). Não é defeito."""
+
+
 @dataclass
 class CameraConfig:
     kind: SourceKind = SourceKind.SYNTHETIC

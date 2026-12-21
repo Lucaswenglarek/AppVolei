@@ -20,7 +20,7 @@ const conta = { render: el => renderEntry(el, '', 'login') };
 const routes = { '': home, role, entrar: role, watch, match, camera, phone, court, analysis, validation, history, settings };
 const TITLES = {
   '': 'Início', role: 'Entrar na partida', entrar: 'Entrar na partida', watch: 'Assistir', match: 'Partida', camera: 'Câmera', phone: 'Filmar', court: 'Quadra', analysis: 'Análise da bola',
-  validation: 'Validação', history: 'Histórico', account: 'Conta', settings: 'Configurações',
+  validation: 'Validação', history: 'Minhas partidas', account: 'Conta', settings: 'Configurações',
 };
 const view = document.getElementById('view');
 let cleanup = null;
@@ -202,6 +202,8 @@ async function boot() {
     // a partida acabou de entrar ou sair do ar para esta conta: a tela atual pode não valer mais
     if (store.scope === 'user' && ['match', 'phone', 'watch', 'role'].includes(currentPath())) route();
   });
+  const markVideo = () => document.body.classList.toggle('manual', store.match?.video === false);
+  store.on(k => { if (k === 'match') markVideo(); });
   store.on(updateIndicators);
   store.on(updateNav);
   window.addEventListener('hashchange', () => { if (!needLogin) route(); });

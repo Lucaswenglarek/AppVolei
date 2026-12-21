@@ -1,16 +1,18 @@
 // Espectador: vídeo ao vivo, placar grande e replays. Não altera nada na partida.
-import { api, esc, store } from '../api.js';
+import { api, esc, liveVideo, store } from '../api.js';
 import { openReplay } from '../replay.js';
 
 export async function render(el) {
   if (store.match === undefined) store.match = await api('/api/match');
   el.innerHTML = `<div class="watch">
-      <div class="video-wrap"><img id="live" alt="Vídeo ao vivo" src="/api/camera/stream.mjpg?overlay=true"></div>
+      <div class="video-wrap" data-video><img id="live" alt="Vídeo ao vivo"></div>
       <section class="card watch-side"><div id="w-score"></div><div id="w-last" class="small"></div><ul class="points" id="w-points"></ul></section>
     </div>`;
   const $ = (id) => el.querySelector(id);
+  const live = liveVideo($('#live'));
   let lastHtml = '';
   const paint = () => {
+    live();
     const m = store.match;
     if (!m) { $('#w-score').innerHTML = '<div class="empty"><b>Nenhuma partida em andamento</b></div>'; $('#w-points').innerHTML = ''; return; }
     const [l, r] = m.sides.A === 'left' ? ['A', 'B'] : ['B', 'A'];

@@ -104,6 +104,8 @@ class AppState:
                 entry.update(outcome="not_applied", note="Arbitragem automática desligada")
             elif m is None:
                 entry.update(outcome="not_applied", note="Nenhuma partida em andamento")
+            elif not m.video:
+                entry.update(outcome="not_applied", note="Partida só com placar")
             elif m.status != "in_progress":
                 entry.update(outcome="not_applied", note="Partida pausada ou encerrada")
             else:
@@ -141,7 +143,7 @@ class AppState:
                 contact.get("frame_seq") if contact else None,
                 label=d.reason,
                 point=tuple(contact["image_point"]) if contact and contact.get("image_point") else None,
-                meta={"decision_id": d.id, "contact_id": d.contact_id, "winner_side": d.winner_side,
+                meta={"match_id": self.match_id, "decision_id": d.id, "contact_id": d.contact_id, "winner_side": d.winner_side,
                       "confidence": d.confidence},
                 replay_id=f"replay-{d.id}",
             )
@@ -218,6 +220,33 @@ class AppState:
                 except Exception:  # noqa: BLE001
                     log.exception("Falha ao retomar partida %s", data.get("id"))
                 break
+
+    def match_changed(self) -> None:
+        """Vídeo e replay não passam de uma partida para outra. Chamar sem segurar `lock`."""
+        self.match_recorder.stop_unless(self.match_id)
+        self.replays.cut()
+
+    def owner_of(self, match_id: str | None) -> str | None:
+        """Conta dona da partida; None: do administrador (ou partida que não existe mais)."""
+        m = self.match
+        if m is not None and m.id == match_id:
+            return m.owner
+        return (self.matches.get(match_id) or {}).get("owner") if match_id else None
+
+    def delete_match(self, match_id: str) -> bool:
+        """Apaga a partida com os vídeos e replays dela."""
+        with self.lock:
+            current = self.match is not None and self.match.id == match_id
+            if current:
+                self.match = None
+        if current:
+            self.match_changed()
+        self.match_recorder.delete_of(match_id)
+        self.replays.delete_of(match_id)
+        with self.lock:
+            ok = self.matches.delete(match_id)
+            self.bump()
+        return ok
 
     def save_match(self) -> None:
         with self.lock:

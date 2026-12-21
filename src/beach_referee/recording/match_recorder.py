@@ -4,15 +4,21 @@
   bater com o tempo real.
 - Um arquivo novo a cada 10 min (ou quando a câmera cai ou muda de resolução): se o
   computador desligar no meio, só a parte em andamento se perde.
-- Os arquivos vão para `data/videos` e aparecem na tela *Validação*.
+- Os arquivos vão para `data/videos`. O nome leva o ID da partida: é por ele que o vídeo
+  aparece no *Histórico* de quem a criou. Gravação sem partida só aparece em *Validação*.
+- H.264 quando o sistema tem o codificador (Windows e macOS): toca no navegador. Senão,
+  MPEG-4 Parte 2, para baixar.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import queue
+import re
 import shutil
 import threading
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -23,6 +29,26 @@ log = logging.getLogger(__name__)
 
 MIN_FREE_BYTES = 2 * 1024**3
 MAX_GAP_S = 2.0
+_MATCH_VIDEO = re.compile(r"partida-(\d{8}-\d{6}-[0-9a-f]{4})-.+(?<!\.part)\.mp4")
+
+
+def match_of(name: str) -> str | None:
+    """ID da partida a que o arquivo pertence; None se foi gravado sem partida."""
+    m = _MATCH_VIDEO.fullmatch(name)
+    return m.group(1) if m else None
+
+
+def open_writer(path: Path, fps: float, size: tuple[int, int]) -> cv2.VideoWriter:
+    tries = [(cv2.CAP_MSMF, "H264")] if os.name == "nt" else [(cv2.CAP_AVFOUNDATION, "avc1")]
+    for api, codec in [*tries, (cv2.CAP_ANY, "mp4v")]:
+        try:
+            w = cv2.VideoWriter(str(path), api, cv2.VideoWriter_fourcc(*codec), fps, size)
+        except cv2.error:
+            continue
+        if w.isOpened():
+            return w
+        w.release()
+    raise RuntimeError("Não foi possível criar o arquivo de vídeo")
 
 
 class MatchRecorder:
@@ -39,11 +65,14 @@ class MatchRecorder:
         self._written = 0
         self._dropped = 0
         self._stamp = ""
+        self.match_id: str | None = None
 
-    def start(self) -> dict[str, Any]:
+    def start(self, match_id: str | None = None) -> dict[str, Any]:
         with self._lock:
             if self._active:
-                return self.status()
+                if self.match_id == match_id:
+                    return self.status()
+                self._finish()  # outra partida: outro vídeo
             if self._thread and self._thread.is_alive():
                 self._thread.join(timeout=30)
             self.dir.mkdir(parents=True, exist_ok=True)
@@ -51,7 +80,9 @@ class MatchRecorder:
                 raise RuntimeError("Menos de 2 GB livres no disco do computador")
             self._queue = queue.Queue(maxsize=48)
             self._files, self._written, self._dropped, self._error = [], 0, 0, None
-            self._stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            now = datetime.now()
+            self.match_id = match_id
+            self._stamp = f"{match_id}-{now:%Y%m%d%H%M%S}" if match_id else f"{now:%Y%m%d-%H%M%S}"
             self._active = True
             self._thread = threading.Thread(target=self._run, args=(self._queue,),
                                             name="match-recorder", daemon=True)
@@ -60,15 +91,45 @@ class MatchRecorder:
 
     def stop(self) -> dict[str, Any]:
         with self._lock:
-            if self._active:
-                self._active = False
-                try:
-                    self._queue.put(None, timeout=5)
-                except queue.Full:
-                    log.error("Gravação travada: o disco não acompanhou")
-            if self._thread:
-                self._thread.join(timeout=30)
+            self._finish()
             return self.status()
+
+    def stop_unless(self, match_id: str | None) -> None:
+        """A partida em andamento mudou: a gravação da anterior termina."""
+        with self._lock:
+            if self._active and self.match_id != match_id:
+                self._finish()
+
+    def _finish(self) -> None:
+        if self._active:
+            self._active = False
+            try:
+                self._queue.put(None, timeout=5)
+            except queue.Full:
+                log.error("Gravação travada: o disco não acompanhou")
+        if self._thread:
+            self._thread.join(timeout=30)
+
+    # --------------------------------------------------------- por partida
+    def videos_of(self, match_id: str) -> list[dict[str, Any]]:
+        out = []
+        for p in sorted(self.dir.glob("partida-*.mp4")):
+            if match_of(p.name) == match_id:
+                s = p.stat()
+                out.append({"name": p.name, "size_mb": round(s.st_size / 1e6, 1),
+                            "ended_at": datetime.fromtimestamp(s.st_mtime).astimezone().isoformat()})
+        return out
+
+    def count_by_match(self) -> dict[str, int]:
+        return dict(Counter(m for p in self.dir.glob("partida-*.mp4") if (m := match_of(p.name))))
+
+    def video_path(self, match_id: str, name: str) -> Path | None:
+        p = self.dir / name
+        return p if match_of(name) == match_id and p.is_file() else None
+
+    def delete_of(self, match_id: str) -> None:
+        for v in self.videos_of(match_id):
+            (self.dir / v["name"]).unlink(missing_ok=True)
 
     def on_frame(self, frame) -> None:
         """Listener do CameraManager: só enfileira."""
@@ -120,10 +181,7 @@ class MatchRecorder:
                     name = f"partida-{self._stamp}-parte{part:02d}"
                     # ".part" fica fora da lista de vídeos até o arquivo estar completo
                     tmp, final = self.dir / f"{name}.part.mp4", self.dir / f"{name}.mp4"
-                    writer = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"mp4v"), self.fps, (w, h))
-                    if not writer.isOpened():
-                        writer = None
-                        raise RuntimeError("Não foi possível criar o arquivo de vídeo")
+                    writer = open_writer(tmp, self.fps, (w, h))
                     size, t0, n, slot = (w, h), t, 0, 0
                 while n < slot:  # quadros que faltaram: repete o anterior
                     writer.write(last)

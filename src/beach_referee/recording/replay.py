@@ -83,6 +83,17 @@ class ReplayBuffer:
         with self._lock:
             self._frames.clear()
 
+    def cut(self) -> None:
+        """Mudou a partida: salva os pedidos pendentes e esquece as imagens da anterior."""
+        self._flush_pending(force=True)
+        self.clear_buffer()
+
+    def delete_of(self, match_id: str) -> None:
+        for p in self.dir.glob("replay*.json"):
+            if ((read_json(p) or {}).get("meta") or {}).get("match_id") == match_id:
+                for ext in (".json", ".jpgs", ".avi"):
+                    p.with_suffix(ext).unlink(missing_ok=True)
+
     def on_frame(self, frame) -> None:
         """Listener do CameraManager (thread de captura): só enfileira."""
         if not self.enabled:

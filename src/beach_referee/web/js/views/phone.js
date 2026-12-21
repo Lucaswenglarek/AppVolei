@@ -161,7 +161,7 @@ export async function render(el) {
     rec = null;
     if (stopRec && wasRec) {
       attempt(() => api('/api/phone/recording/stop', { method: 'POST' }))
-        .then(r => { if (r) toast(r.error ? `Gravação com erro: ${r.error}` : 'Gravação salva no computador', !!r.error); });
+        .then(r => { if (r) toast(r.error ? `Gravação com erro: ${r.error}` : 'Vídeo salvo em Minhas partidas de quem criou', !!r.error); });
     }
     $('#pgo').textContent = 'Começar a filmar';
     $('#pgo').classList.add('primary');
@@ -193,7 +193,15 @@ export async function render(el) {
     if (m) box.innerHTML = `${esc(m.team_a)} <b>${m.score.A}</b> × <b>${m.score.B}</b> ${esc(m.team_b)}`;
   };
   paintScore();
-  const off = store.on(k => { if (k === 'match') paintScore(); });
+  let matchId = store.match?.id;
+  const off = store.on(async (k) => {
+    if (k !== 'match') return;
+    paintScore();
+    if (store.match?.id === matchId) return;
+    matchId = store.match?.id;
+    // começou outra partida com o celular filmando: o vídeo dela é outro arquivo
+    if (running && ready && matchId && $('#prec').checked) await startRec();
+  });
 
   $('#pgo').addEventListener('click', () => (running ? stop() : start()));
   $('#prec').addEventListener('change', async (e) => {

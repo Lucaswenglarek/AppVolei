@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from beach_referee.api.deps import core
+from beach_referee.api.deps import core, get_access
 from beach_referee.video import CameraConfig, SourceKind
 from beach_referee.vision.trajectories import TrajectoryRecorder
 
@@ -175,10 +175,17 @@ def get_contact(contact_id: str, request: Request):
 
 @router.get("/vision/contacts/{contact_id}/snapshot")
 def contact_snapshot(contact_id: str, request: Request):
+    st, who = core(request), get_access(request)
+    if who is None or who.role != "full":  # convidados: só os lances da partida em andamento
+        with st.lock:
+            items = [*st.match.events, *st.match.pending] if st.match else []
+            allowed = any((e.evidence or {}).get("contact_id") == contact_id for e in items)
+        if not allowed:
+            raise HTTPException(404, "Imagem do contato não encontrada")
     p = core(request).contacts.snapshot_path(contact_id)
     if p is None:
         raise HTTPException(404, "Imagem do contato não encontrada")
-    return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+    return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.put("/vision/contacts/{contact_id}/verdict")
@@ -251,7 +258,7 @@ def delete_clip(name: str, request: Request):
     try:
         p = st.clips.path_of(name)
         cfg = st.camera.config
-        in_use = st.camera.status()["state"] not in ("disconnected", "error")
+        in_use = st.camera.status()["state"] not in ("disconnected", "error", "waiting")
         if in_use and p is not None and cfg is not None and cfg.kind == SourceKind.FILE and Path(cfg.source) == p:
             raise HTTPException(409, 'Clipe em uso pela câmera. Conecte outra câmera antes de excluir.')
         ok = st.clips.delete(name)

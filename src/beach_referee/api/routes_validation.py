@@ -6,16 +6,28 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel
 
-from beach_referee.api.deps import core
+from beach_referee.api.deps import core, is_mine
 from beach_referee.court import CourtCalibration
+from beach_referee.recording.match_recorder import match_of
 from beach_referee.storage import read_json
 from beach_referee.validation.annotations import AnnotationError
 
-router = APIRouter(prefix="/api/validation", tags=["validação"])
+
+def _own_video(request: Request) -> None:
+    """Vídeo de partida é só de quem a criou, também aqui."""
+    if not _visible(request, request.path_params.get("name", "")):
+        raise HTTPException(404, "Vídeo não encontrado")
+
+
+def _visible(request: Request, name: str) -> bool:
+    return is_mine(request, core(request).owner_of(match_of(name)))
+
+
+router = APIRouter(prefix="/api/validation", tags=["validação"], dependencies=[Depends(_own_video)])
 MAX_UPLOAD = 4 * 1024**3  # 4 GB
 
 
@@ -36,7 +48,7 @@ def _guard(fn, *a, **kw):
 
 @router.get("/videos")
 def list_videos(request: Request):
-    return {"videos": _lib(request).list(), "folder": str(_lib(request).videos.resolve())}
+    return {"videos": [v for v in _lib(request).list() if _visible(request, v["name"])], "folder": str(_lib(request).videos.resolve())}
 
 
 @router.get("/videos/{source}/{name}")

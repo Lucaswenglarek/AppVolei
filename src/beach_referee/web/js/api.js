@@ -55,6 +55,13 @@ export function startLive() {
   connect();
 }
 
+// Liga o vídeo ao vivo só quando a partida usa vídeo.
+export const liveVideo = (img) => () => {
+  const on = store.match?.video !== false;
+  if (on && !img.getAttribute('src')) img.src = '/api/camera/stream.mjpg?overlay=true';
+  else if (!on && img.getAttribute('src')) img.removeAttribute('src');
+};
+
 export function toast(text, isError = false) {
   const box = document.getElementById('toast');
   const el = document.createElement('div');
@@ -84,6 +91,7 @@ export const CAMERA_STATES = {
   connecting: ['warn', 'Conectando...'],
   signal_lost: ['bad', 'Perda de sinal'],
   error: ['bad', 'Erro na câmera'],
+  waiting: ['warn', 'Aguardando celular filmar'],
   ended: ['warn', 'Vídeo terminou'],
   disconnected: ['bad', 'Câmera desconectada'],
 };
@@ -91,7 +99,7 @@ export const CAMERA_STATES = {
 export function cameraLevel(cam) {
   if (!cam) return ['', 'Câmera'];
   // celular escolhido como câmera, mas ninguém filmando: é espera, não defeito
-  if (cam.config?.kind === 'phone' && ['connecting', 'error', 'signal_lost'].includes(cam.state)) return ['warn', 'Aguardando celular filmar'];
+  if (cam.config?.kind === 'phone' && ['waiting', 'connecting', 'error', 'signal_lost'].includes(cam.state)) return ['warn', 'Aguardando celular filmar'];
   const [lvl, label] = CAMERA_STATES[cam.state] || ['', cam.state];
   if (lvl === 'ok' && cam.issues && cam.issues.length) return ['warn', 'Câmera: qualidade baixa'];
   return [lvl, label];

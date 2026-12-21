@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from beach_referee.video.base import CameraConfig, SourceError, VideoSource
+from beach_referee.video.base import CameraConfig, SourceError, SourceWaiting, VideoSource
 from beach_referee.video.factory import create_source
 from beach_referee.video.health import FrameQuality, assess_frame, stream_issues
 
@@ -28,6 +28,7 @@ class CameraState(str, Enum):
     DISCONNECTED = "disconnected"
     CONNECTING = "connecting"
     CONNECTED = "connected"
+    WAITING = "waiting"  # à espera de alguém filmar; não é erro
     SIGNAL_LOST = "signal_lost"
     ENDED = "ended"  # fim do arquivo de vídeo
     ERROR = "error"
@@ -72,6 +73,7 @@ class CameraManager:
         self._fps = 0.0
         self._quality: FrameQuality | None = None
         self._reconnects = 0
+        self._logged: tuple[CameraState, str] | None = None
         self._connected_since: float | None = None
         self._listeners: list[FrameListener] = []
 
@@ -81,6 +83,7 @@ class CameraManager:
         with self._lock:
             self._config = config
             self._state = CameraState.CONNECTING
+            self._logged = None
             self._message = "Conectando..."
             self._latest = None
             self._fps = 0.0
@@ -168,8 +171,11 @@ class CameraManager:
     # ------------------------------------------------------------------ thread
     def _set_state(self, state: CameraState, message: str) -> None:
         with self._lock:
-            if self._state != state:
+            # novas tentativas da mesma falha não se repetem no terminal
+            retry = state == CameraState.CONNECTING and self._logged is not None
+            if not retry and self._logged != (state, message):
                 log.info("Câmera: %s - %s", state.value, message)
+                self._logged = (state, message)
             self._state = state
             self._message = message
             if state == CameraState.CONNECTED:
@@ -180,14 +186,20 @@ class CameraManager:
         assert config is not None
         first = True
         while not self._stop.is_set():
-            if not first:
-                with self._lock:
-                    self._reconnects += 1
+            if self._state != CameraState.WAITING:
+                if not first:
+                    with self._lock:
+                        self._reconnects += 1
+                self._set_state(CameraState.CONNECTING, "Conectando...")
             first = False
-            self._set_state(CameraState.CONNECTING, "Conectando...")
             try:
                 source = self._factory(config)
                 source.open()
+            except SourceWaiting as e:
+                self._source = None
+                self._set_state(CameraState.WAITING, str(e))
+                self._stop.wait(min(0.5, self.reconnect_delay))
+                continue
             except (SourceError, ValueError, OSError) as e:
                 self._source = None
                 self._set_state(CameraState.ERROR, f"{e}. Nova tentativa em {self.reconnect_delay:g}s")

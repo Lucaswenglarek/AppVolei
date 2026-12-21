@@ -25,7 +25,7 @@ export async function render(el) {
       <dl class="kv" id="sys-status" style="margin-top:10px"></dl>
     </section>
     <div class="grid cards" style="margin-top:16px">
-      ${card('#/history', '☰', 'Histórico', 'Partidas anteriores e relatórios CSV')}
+      ${card('#/history', '☰', 'Minhas partidas', 'Vídeos, placares e relatórios CSV')}
       ${card('#/analysis', '◎', 'Análise da bola', 'Rastreamento, contatos e clipes')}
       ${card('#/validation', '✓', 'Validação', 'Anotar vídeos e medir a precisão')}
       ${card('#/settings', '⚙', 'Configurações', 'Revisão, replay, senha e vídeo')}

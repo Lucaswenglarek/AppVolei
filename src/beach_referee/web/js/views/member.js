@@ -8,7 +8,7 @@ export async function render(el) {
       <h1>Olá, ${esc(store.user?.name || '')}</h1>
       <div id="live"></div>
       <a class="btn choice" href="#/entrar"><b>Entrar em uma partida</b><span>Tenho o ID e a senha da partida</span></a>
-      <a class="btn choice" href="#/history"><b>Minhas partidas</b><span>Placares e relatórios das que você criou</span></a>
+      <a class="btn choice" href="#/history"><b>Minhas partidas</b><span>Vídeos e placares; só você vê</span></a>
     </div>`;
   const live = el.querySelector('#live');
   let key = '';

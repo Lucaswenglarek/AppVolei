@@ -98,6 +98,14 @@ def update_user(uid: str, body: UserPatch, request: Request):
 
 @router.delete("/{uid}")
 def delete_user(uid: str, request: Request):
-    """Apaga a conta. As partidas dela continuam no histórico do administrador."""
-    _existing(request, uid).delete(uid)
+    """Apaga a conta com as partidas e os vídeos dela, que ninguém mais poderia ver."""
+    st, users = core(request), _existing(request, uid)
+    users.set_blocked(uid, True)
+    try:
+        for d in st.matches.list():
+            if d.get("owner") == uid:
+                st.delete_match(d["id"])
+    except OSError as e:
+        raise HTTPException(409, "Um vídeo da conta está em uso. A conta ficou bloqueada; tente excluir de novo") from e
+    users.delete(uid)
     return list_users(request)

@@ -68,7 +68,8 @@ def recording_status(request: Request):
 @router.post("/recording/start")
 def recording_start(request: Request):
     try:
-        return core(request).match_recorder.start()
+        st = core(request)
+        return st.match_recorder.start(st.match_id)
     except (RuntimeError, OSError) as e:
         raise HTTPException(409, str(e)) from e
 

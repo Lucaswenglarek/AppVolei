@@ -15,8 +15,8 @@ export async function render(el) {
   const code = auth.match_code;
   el.innerHTML = `<div class="entry wide">
       <div><h1 id="r-title"></h1><p class="muted" id="r-score" style="margin:0"></p></div>
-      <a class="btn choice primary" href="#/phone"><b>Filmar</b><span>Este celular é a câmera da quadra</span></a>
-      <a class="btn choice" href="#/watch"><b>Assistir</b><span>Vídeo ao vivo, placar e replays</span></a>
+      <a class="btn choice primary" href="#/phone" data-video><b>Filmar</b><span>Este celular é a câmera da quadra</span></a>
+      <a class="btn choice" href="#/watch"><b>Assistir</b><span>${match.video ? 'Vídeo ao vivo, placar e replays' : 'Placar ao vivo'}</span></a>
       <a class="btn choice" href="#/match"><b>Marcar pontos</b><span>Placar e lances para revisar</span></a>
       <section class="card invite">
         <div><span class="muted small">ID da partida</span><div class="code">${esc(code)}</div></div>

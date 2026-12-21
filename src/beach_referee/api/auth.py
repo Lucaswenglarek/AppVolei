@@ -72,14 +72,16 @@ def match_code(match_id: str) -> str:
 
 # o que qualquer conta pode fazer; as rotas mostram só as partidas dela
 _USER_ALLOWED = {
-    "GET": re.compile(rf"/api/(match|presets|matches(/{_ID}(/report\.csv)?)?)"),
+    "GET": re.compile(rf"/api/(match|presets|matches(/{_ID}(/report\.csv|/videos(/[A-Za-z0-9_.-]+)?)?)?"
+                      rf"|replays/{_ID}(/frame/\d+|/video)?)"),
     "POST": re.compile(r"/api/match"),
+    "DELETE": re.compile(rf"/api/matches/{_ID}(/videos/[A-Za-z0-9_.-]+)?"),
     "PUT": re.compile(r"/api/users/me/password"),
 }
 # a mais, para quem criou a partida em andamento
 _OWNER_ALLOWED = {
     "GET": re.compile(r"/api/auth/match"),
-    "POST": re.compile(r"/api/match/(end|reset|close)"),
+    "POST": re.compile(r"/api/match/(end|reset|close|video)"),
     "PUT": re.compile(r"/api/auth/match"),
 }
 

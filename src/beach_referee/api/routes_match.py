@@ -8,11 +8,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from beach_referee.api.auth import SAME_PASSWORD, AuthError
-from beach_referee.api.deps import Access, core, get_access
+from beach_referee.api.deps import Access, core, get_access, is_mine
 from beach_referee.scoring import PRESETS, Match, MatchError, MatchRules
 
 router = APIRouter(prefix="/api", tags=["match"])
@@ -26,6 +26,7 @@ class NewMatchIn(BaseModel):
     rules: dict[str, Any] | None = None
     first_server: Literal["A", "B"] = "A"
     team_a_side: Literal["left", "right"] = "left"
+    video: bool = True  # False: só placar, marcado à mão
     password: str = ""  # senha da partida (opcional): outros celulares entram só nela
 
 
@@ -112,6 +113,7 @@ def new_match(body: NewMatchIn, request: Request):
         )
         if who.role == "full" and body.password and st.auth.verify(body.password):
             raise HTTPException(422, SAME_PASSWORD)
+        match.video = body.video
         match.owner = who.user["id"] if who.user else None
         if body.password:  # antes de trocar: senha inválida não encerra a partida atual
             try:
@@ -122,7 +124,21 @@ def new_match(body: NewMatchIn, request: Request):
             st.matches.save(st.match.to_dict())
         st.match = match
         st.save_match()
-        return st.match.state()
+    st.match_changed()
+    return match.state()
+
+
+class VideoIn(BaseModel):
+    on: bool
+
+
+@router.post("/match/video")
+def set_video(body: VideoIn, request: Request):
+    """Passa a partida em andamento de "só placar" para com vídeo, ou o contrário."""
+    state = _mutate(request, lambda m: setattr(m, "video", body.on) or m._touch())
+    if not body.on:
+        core(request).match_recorder.stop()
+    return state
 
 
 @router.post("/match/point")
@@ -207,6 +223,7 @@ def close(request: Request):
             st.matches.save(st.match.to_dict())
         st.match = None
         st.bump()
+    st.match_changed()
     return {"ok": True}
 
 
@@ -214,11 +231,10 @@ def close(request: Request):
 @router.get("/matches")
 def list_matches(request: Request):
     out = []
-    who, users = get_access(request), core(request).auth.users
+    videos = core(request).match_recorder.count_by_match()
     for d in core(request).matches.list():
-        if not _mine(who, d.get("owner")):
+        if not is_mine(request, d.get("owner")):
             continue
-        author = users.get(d.get("owner"))
         out.append(
             {
                 "id": d["id"],
@@ -227,20 +243,17 @@ def list_matches(request: Request):
                 "created_at": d.get("created_at"),
                 "ended_at": d.get("ended_at"),
                 "court": d.get("court"),
-                "created_by": author["username"] if author else None,
+                "video": d.get("video", True),
+                "videos": videos.get(d["id"], 0),
                 **d.get("summary", {}),
             }
         )
     return out
 
 
-def _mine(who: Access | None, owner: str | None) -> bool:
-    return who is not None and (who.role == "full" or (who.user is not None and owner == who.user["id"]))
-
-
 def _load(request: Request, match_id: str) -> Match:
     m = _find(request, match_id)
-    if not _mine(get_access(request), m.owner):
+    if not is_mine(request, m.owner):
         raise HTTPException(404, "Partida não encontrada")
     return m
 
@@ -272,23 +285,48 @@ def open_saved(match_id: str, request: Request):
             st.matches.save(st.match.to_dict())
         st.match = m
         st.save_match()
-        return m.state()
+    st.match_changed()
+    return m.state()
 
 
 @router.delete("/matches/{match_id}")
 def delete_saved(match_id: str, request: Request):
-    st = core(request)
-    with st.lock:
-        if st.match is not None and st.match.id == match_id:
-            st.match = None
-        try:
-            ok = st.matches.delete(match_id)
-        except ValueError:
-            ok = False
-        st.bump()
+    m = _load(request, match_id)
+    try:
+        ok = core(request).delete_match(m.id)
+    except OSError as e:  # no Windows, arquivo aberto não pode ser apagado
+        raise HTTPException(409, "O vídeo está em uso. Feche-o e tente de novo") from e
     if not ok:
         raise HTTPException(404, "Partida não encontrada")
     return {"ok": True}
+
+
+@router.get("/matches/{match_id}/videos")
+def match_videos(match_id: str, request: Request):
+    return core(request).match_recorder.videos_of(_load(request, match_id).id)
+
+
+def _video(request: Request, match_id: str, name: str):
+    p = core(request).match_recorder.video_path(_load(request, match_id).id, name)
+    if p is None:
+        raise HTTPException(404, "Vídeo não encontrado")
+    return p
+
+
+@router.get("/matches/{match_id}/videos/{name}")
+def match_video(match_id: str, name: str, request: Request, download: bool = False):
+    return FileResponse(_video(request, match_id, name), media_type="video/mp4", filename=name,
+                        content_disposition_type="attachment" if download else "inline",
+                        headers={"Cache-Control": "private, no-store"})
+
+
+@router.delete("/matches/{match_id}/videos/{name}")
+def delete_video(match_id: str, name: str, request: Request):
+    try:
+        _video(request, match_id, name).unlink()
+    except OSError as e:
+        raise HTTPException(409, "O vídeo está em uso. Feche-o e tente de novo") from e
+    return match_videos(match_id, request)
 
 
 @router.get("/matches/{match_id}/report.csv")

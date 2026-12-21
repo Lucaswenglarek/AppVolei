@@ -88,8 +88,9 @@ def test_matches_are_private_to_their_owner(app):
     assert ana.get("/api/match").json() is None
     assert [x["id"] for x in ana.get("/api/matches").json()] == [m["id"]]
     assert ana.get(f"/api/matches/{m['id']}/report.csv").status_code == 200
-    names = {x["created_by"] for x in admin(app).get("/api/matches").json()}
-    assert names == {"ana", "bia"}
+    boss = admin(app)  # nem o administrador abre o histórico das contas
+    assert boss.get("/api/matches").json() == []
+    assert boss.get(f"/api/matches/{m['id']}").status_code == 404
 
 
 def test_idle_match_can_be_replaced(app):

@@ -1,4 +1,4 @@
-import { api, attempt, esc, store, cameraLevel, missingImages } from '../api.js';
+import { api, attempt, esc, liveVideo, store, cameraLevel, missingImages } from '../api.js';
 import { openReplay } from '../replay.js';
 
 const SIDE_LABEL = { left: 'Lado esquerdo', right: 'Lado direito' };
@@ -13,9 +13,9 @@ export async function render(el) {
   if (store.match === undefined) store.match = await api('/api/match');
   el.innerHTML = `
     <div class="match-layout">
-      <section>
+      <section data-video>
         <div class="video-wrap">
-          <img id="live" alt="Vídeo ao vivo" src="/api/camera/stream.mjpg?overlay=true">
+          <img id="live" alt="Vídeo ao vivo">
           <div class="video-badge">
             <span class="pill" id="v-cam"><i class="dot"></i><span>Câmera</span></span>
             <span class="pill" id="v-proc" title="Estado da análise e do rali"><i class="dot"></i><span>Análise</span></span>
@@ -58,6 +58,7 @@ export async function render(el) {
     </div>`;
 
   const board = el.querySelector('#board');
+  const live = liveVideo(el.querySelector('#live'));
 
   // senha da partida: outros celulares entram só nesta partida, para filmar ou acompanhar
   const paintAccess = (r) => {
@@ -79,6 +80,7 @@ export async function render(el) {
   }
 
   const paint = () => {
+    live();
     const m = store.match;
     if (!m) {
       board.innerHTML = `<div class="card"><h2>Nenhuma partida em andamento</h2>
@@ -146,6 +148,7 @@ export async function render(el) {
         ${paused ? '<button id="resume" class="primary">▶ Retomar</button>' : `<button id="pause" ${finished ? 'disabled' : ''}>❚❚ Pausar</button>`}
         <button id="end" data-own class="danger" ${finished ? 'disabled' : ''}>■ Encerrar</button>
         <button id="reset" data-own class="ghost">Reiniciar</button>
+        <button id="video" data-own class="ghost" ${finished ? 'disabled' : ''}>${m.video ? 'Usar só placar' : 'Usar vídeo'}</button>
         <button id="close" data-own class="ghost">Sair</button>
       </div>
       <p class="small muted" style="margin-top:10px"><span class="kbd">←</span> <span class="kbd">→</span> ponto do lado ·
@@ -213,6 +216,7 @@ export async function render(el) {
       case 'resume': return post('/api/match/resume');
       case 'end': if (confirm('Encerrar a partida?')) post('/api/match/end'); return;
       case 'reset': if (confirm('Reiniciar a partida? Todos os pontos serão apagados.')) post('/api/match/reset'); return;
+      case 'video': if (!store.match.video || confirm('Continuar só com o placar? Se estiver gravando, a gravação termina e fica salva.')) post('/api/match/video', { on: !store.match.video }); return;
       case 'close': attempt(() => api('/api/match/close', { method: 'POST' })).then(() => { location.hash = '#/'; }); return;
     }
   });

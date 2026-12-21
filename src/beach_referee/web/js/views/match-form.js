@@ -3,6 +3,8 @@ import { api, attempt, esc, store } from '../api.js';
 
 export const matchForm = (presets, canInvite) => `
     <form id="new-match" class="stack">
+      <div><label for="vd">Como marcar</label><select id="vd" name="video">
+        <option value="true">Com vídeo (um celular filma)</option><option value="false">Só placar, à mão (sem vídeo)</option></select></div>
       <div class="fields">
         <div><label for="ta">Equipe A</label><input id="ta" name="team_a" value="Equipe A" maxlength="40" required></div>
         <div><label for="tb">Equipe B</label><input id="tb" name="team_b" value="Equipe B" maxlength="40" required></div>
@@ -27,7 +29,9 @@ export function bindMatchForm(form) {
     const m = store.match;
     if (m && m.status !== 'finished' &&
         !confirm('A partida em andamento fica salva no Histórico. Iniciar uma nova?')) return;
-    const r = await attempt(() => api('/api/match', { method: 'POST', body: Object.fromEntries(new FormData(form)) }));
-    if (r) { store.match = r; store.emit('match'); location.hash = '#/role'; }
+    const body = Object.fromEntries(new FormData(form));
+    body.video = body.video === 'true';
+    const r = await attempt(() => api('/api/match', { method: 'POST', body }));
+    if (r) { store.match = r; store.emit('match'); location.hash = r.video ? '#/role' : '#/match'; }
   });
 }

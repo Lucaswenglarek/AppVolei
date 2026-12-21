@@ -112,7 +112,7 @@ export async function render(el) {
     } else if (act === 'unadmin') {
       opts = { method: 'PUT', body: { admin: false } };
     } else if (act === 'del') {
-      if (!confirm(`Excluir a conta ${name}? As partidas dela continuam no seu Histórico.`)) return;
+      if (!confirm(`Excluir a conta ${name}? As partidas e os vídeos dela também são apagados. Não dá para desfazer.`)) return;
       opts = { method: 'DELETE' };
     }
     paintUsers(await attempt(() => api(`/api/users/${id}`, opts), 'Conta atualizada'));

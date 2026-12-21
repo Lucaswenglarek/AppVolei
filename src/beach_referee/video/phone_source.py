@@ -15,7 +15,7 @@ from collections import deque
 import cv2
 import numpy as np
 
-from beach_referee.video.base import SourceError, VideoSource
+from beach_referee.video.base import SourceWaiting, VideoSource
 
 MAX_QUEUE = 12  # ~0,4 s a 30 fps: acima disso descarta os mais antigos (menos atraso)
 
@@ -82,7 +82,7 @@ class PhoneSource(VideoSource):
 
     def open(self) -> None:
         if not self._hub.connected:
-            raise SourceError("Esperando o celular: abra Filmar nele e toque em Começar a filmar")
+            raise SourceWaiting("Esperando o celular: abra Filmar nele e toque em Começar a filmar")
         self._hub.clear()
 
     def read(self) -> np.ndarray | None:

@@ -50,3 +50,11 @@ def get_access(conn: HTTPConnection) -> Access | None:
 def can_see_match(conn: HTTPConnection) -> bool:
     who = get_access(conn)
     return who is not None and who.in_match
+
+
+def is_mine(conn: HTTPConnection, owner: str | None) -> bool:
+    """Partidas e vídeos são só de quem criou. Os sem dono são do administrador."""
+    who = get_access(conn)
+    if who is None:
+        return False
+    return (who.user is not None and owner == who.user["id"]) or (who.role == "full" and owner is None)
