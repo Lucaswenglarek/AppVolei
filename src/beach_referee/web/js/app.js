@@ -35,7 +35,7 @@ async function route() {
   const inMatch = { match, phone, watch, role };
   const mod = isGuest ? ({ match, phone, watch, entrar, conta }[name] || role)
     : isUser ? ((store.match ? inMatch[name] : null) || { history, account, entrar }[name] || member)
-      : (routes[name] || home);
+      : (name === 'account' && store.user ? account : routes[name] || home);
   if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.error(e); } }
   cleanup = null;
   const seq = ++routeSeq;
@@ -43,7 +43,7 @@ async function route() {
   const box = document.createElement('div');
   box.style.display = 'contents';
   view.replaceChildren(box);
-  currentRoute = isUser ? (mod === member ? '' : name) : routes[name] ? name : '';
+  currentRoute = isUser ? (mod === member ? '' : name) : routes[name] || mod === account ? name : '';
   const tab = isGuest && !['match', 'phone', 'watch'].includes(name) ? 'role' : ['role', 'entrar'].includes(currentRoute) ? '' : currentRoute;
   document.querySelectorAll('#nav a, #tabs a').forEach(a => {
     const on = a.dataset.route === tab;
@@ -141,7 +141,7 @@ document.getElementById('more').addEventListener('click', () => {
   const dlg = document.createElement('dialog');
   dlg.className = 'more-dlg';
   dlg.innerHTML = `<div class="row"><h2 style="margin:0">Menu</h2><span class="spacer"></span><button class="small ghost" data-x aria-label="Fechar">✕</button></div>
-    ${[...document.querySelectorAll('#nav a')].filter(a => !document.querySelector(`#tabs a[data-route="${a.dataset.route}"]:not([data-guest])`) && !('user' in a.dataset))
+    ${[...document.querySelectorAll('#nav a')].filter(a => !document.querySelector(`#tabs a[data-route="${a.dataset.route}"]:not([data-guest], [data-user])`) && !('user' in a.dataset && !store.user))
       .map(a => `<a href="${a.getAttribute('href')}"><i>${a.querySelector('i').textContent}</i> ${esc(a.querySelector('span').textContent)}</a>`).join('')}`;
   document.body.appendChild(dlg);
   dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-x], a')) dlg.close(); });
@@ -182,7 +182,7 @@ function applyAccess(auth) {
   const cl = document.body.classList;
   cl.toggle('guest', store.scope !== 'full');
   cl.toggle('visitor', store.scope === 'match');
-  cl.toggle('user', store.scope === 'user');
+  cl.toggle('user', !!store.user);
   cl.toggle('owner', store.owner);
 }
 

@@ -70,6 +70,7 @@ def set_registration(body: RegistrationIn, request: Request):
 
 class UserPatch(BaseModel):
     blocked: bool | None = None
+    admin: bool | None = None
     password: str | None = None
 
 
@@ -86,6 +87,8 @@ def update_user(uid: str, body: UserPatch, request: Request):
     try:
         if body.password is not None:
             users.change_password(uid, body.password)
+        if body.admin is not None:
+            users.set_admin(uid, body.admin)
         if body.blocked is not None:
             users.set_blocked(uid, body.blocked)
     except UserError as e:

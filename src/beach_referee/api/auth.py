@@ -27,7 +27,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
-from beach_referee.api.users import UserStore, hash_password, issue_token, valid_token
+from beach_referee.api.users import PANEL_USER, UserStore, hash_password, issue_token, valid_token
 from beach_referee.storage import read_json, write_json
 
 COOKIE = "br_session"  # administrador ou conta
@@ -226,12 +226,12 @@ class AuthManager:
                 del self._locked_until[k]
 
     def login(self, client: str, password: str, match_id: str | None = None, code: str = "",
-              username: str = "") -> str:
+              username: str = "", allow_panel: bool = True) -> str:
         with self._login_lock:
-            return self._login(self.client_key(client), password, match_id, code, username)
+            return self._login(self.client_key(client), password, match_id, code, username, allow_panel)
 
     def _login(self, client: str, password: str, match_id: str | None = None, code: str = "",
-               username: str = "") -> str:
+               username: str = "", allow_panel: bool = True) -> str:
         """Confere a senha e devolve o token da sessão. Erro: AuthError (com espera).
 
         Com `code` (ID da partida) vale a senha da partida; com `username`, a da conta; sem os
@@ -247,16 +247,18 @@ class AuthManager:
             raise AuthError("Muitas tentativas erradas no painel. Tente de novo em 1 minuto")
         code = code.strip().upper()
         username = username.strip()
-        if username and not code:
+        panel = not username or username.lower() == PANEL_USER
+        if not code and panel and allow_panel and self.verify(password):
+            self._fails.pop(client, None)
+            return self.issue_token()
+        # o nome do administrador pode ter sido cadastrado antes de ser reservado
+        if username and not code and (not panel or self.users.exists(username)):
             user = self.users.check(username, password)
             if user:
                 self._fails.pop(client, None)
                 if user["blocked"]:
                     raise AuthError("Esta conta está bloqueada. Fale com quem organiza")
                 return self.user_token(user)
-        elif not code and self.verify(password):
-            self._fails.pop(client, None)
-            return self.issue_token()
         if code and match_id and code == match_code(match_id) and self._verify_match(password, match_id):
             self._fails.pop(client, None)
             return issue_token(self._data["match"]["secret"], MATCH_SESSION_DAYS)

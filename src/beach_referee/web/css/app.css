@@ -268,7 +268,7 @@ button.icon { padding: 4px 8px; min-width: 30px; justify-content: center; }
 .phone-hint { position: absolute; inset: auto 0 12px; text-align: center; padding: 0 12px; text-shadow: 0 1px 4px #000; }
 
 /* ---------- acesso só à partida ---------- */
-body.guest [data-full], body.guest:not(.owner) [data-own], body.visitor [data-member], body:not(.user) [data-user] { display: none !important; }
+body.guest [data-full], body.guest:not(.owner) [data-own], body.visitor [data-member], body:not(.user) [data-user], body:not(.guest) #tabs [data-user] { display: none !important; }
 body.guest #shortcuts { display: none; }
 @media (max-width: 900px) {
   .match-layout { grid-template-columns: minmax(0, 1fr); }

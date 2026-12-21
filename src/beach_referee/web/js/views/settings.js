@@ -65,7 +65,7 @@ export async function render(el) {
         <h2>Contas</h2>
         <label class="inl"><input type="checkbox" id="reg-open"> Qualquer pessoa com o endereço pode criar conta</label>
         <div class="scroll-x" id="user-list"></div>
-        <p class="help">Contas criam partidas e veem só as próprias. Câmera, quadra e configurações continuam só com a senha do painel.</p>
+        <p class="help">Contas criam partidas e veem só as próprias. Câmera, quadra e configurações continuam só com o administrador. Acesso de reserva: usuário <code>Lucaswenglarek</code> com a senha do painel.</p>
       </section>
     </div>`;
   const f = el.querySelector('#f');
@@ -85,8 +85,9 @@ export async function render(el) {
     reg.disabled = !auth.enabled;
     list.innerHTML = !auth.enabled ? '<p class="small muted">Defina a senha do painel para liberar as contas.</p>'
       : !r.users.length ? '<p class="small muted">Ninguém criou conta ainda.</p>'
-        : `<table><tbody>${r.users.map(u => `<tr><td>${esc(u.name)}<div class="small muted">${esc(u.username)}${u.blocked ? ' · bloqueada' : ''}</div></td>
-          <td><div class="row" style="justify-content:flex-end;gap:4px">
+        : `<table><tbody>${r.users.map(u => `<tr><td>${esc(u.name)}<div class="small muted">${esc(u.username)}${u.admin ? ' · administrador' : ''}${u.blocked ? ' · bloqueada' : ''}</div></td>
+          <td><div class="row" style="justify-content:flex-end;gap:4px;flex-wrap:wrap">
+            <button class="small" data-act="${u.admin ? 'unadmin' : 'admin'}" data-id="${u.id}" data-name="${esc(u.username)}">${u.admin ? 'Tirar adm' : 'Tornar adm'}</button>
             <button class="small" data-act="pw" data-id="${u.id}" data-name="${esc(u.username)}">Nova senha</button>
             <button class="small" data-act="${u.blocked ? 'unblock' : 'block'}" data-id="${u.id}">${u.blocked ? 'Desbloquear' : 'Bloquear'}</button>
             <button class="small ghost danger" data-act="del" data-id="${u.id}" data-name="${esc(u.username)}">Excluir</button></div></td></tr>`).join('')}</tbody></table>`;
@@ -102,9 +103,14 @@ export async function render(el) {
     const { act, id, name } = b.dataset;
     let opts = { method: 'PUT', body: { blocked: act === 'block' } };
     if (act === 'pw') {
-      const password = prompt(`Nova senha para ${name} (8 caracteres ou mais):`);
+      const password = prompt(`Nova senha para ${name} (8 caracteres ou mais; 12 para administrador):`);
       if (!password) return;
       opts = { method: 'PUT', body: { password } };
+    } else if (act === 'admin') {
+      if (!confirm(`Tornar ${name} administrador? Essa conta passa a mexer em tudo: câmera, configurações, contas e partidas de todos.`)) return;
+      opts = { method: 'PUT', body: { admin: true } };
+    } else if (act === 'unadmin') {
+      opts = { method: 'PUT', body: { admin: false } };
     } else if (act === 'del') {
       if (!confirm(`Excluir a conta ${name}? As partidas dela continuam no seu Histórico.`)) return;
       opts = { method: 'DELETE' };

@@ -22,7 +22,7 @@ def from_internet(conn: HTTPConnection) -> bool:
 
 @dataclass(frozen=True)
 class Access:
-    role: str  # "full" (senha do painel), "user" (conta) ou "match" (só ID + senha da partida)
+    role: str  # "full" (administrador), "user" (conta) ou "match" (só ID + senha da partida)
     in_match: bool  # pode ver, filmar e marcar pontos na partida em andamento
     owner: bool = False  # criou a partida em andamento
     user: dict[str, Any] | None = None
@@ -39,6 +39,8 @@ def get_access(conn: HTTPConnection) -> Access | None:
     match = st.match
     invited = st.auth.check_match_token(conn.cookies.get(MATCH_COOKIE), match.id if match else None)
     user = st.auth.users.from_token(session)
+    if user and user.get("admin"):
+        return Access("full", True, user=user)
     if user:
         owner = match is not None and match.owner == user["id"]
         return Access("user", owner or invited, owner, user)

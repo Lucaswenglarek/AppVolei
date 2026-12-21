@@ -1,4 +1,4 @@
-// Primeira tela de quem ainda não entrou: partida (ID + senha), conta ou administrador.
+// Primeira tela de quem ainda não entrou: partida (ID + senha) ou conta (o administrador também).
 import { api, esc } from '../api.js';
 
 const codeFromLink = () => (new URLSearchParams(location.hash.split('?')[1] || '').get('p') || '').slice(0, 5).toUpperCase();
@@ -28,11 +28,6 @@ const FORMS = {
       <p class="small muted" style="margin:0">Guarde a senha: se esquecer, só quem administra o painel pode trocar. Não repita uma senha que você usa em outro lugar.</p>`,
     body: v => ({ name: v('#name'), username: v('#user'), password: v('#pw') }),
   },
-  admin: {
-    title: 'Administrador', button: 'Entrar', next: '#/', url: '/api/auth/login',
-    html: () => pwField('Senha do painel', 'current-password'),
-    body: v => ({ password: v('#pw') }),
-  },
 };
 
 // `only`: mostra direto um formulário para quem já está dentro; "Voltar" leva ao início.
@@ -46,8 +41,7 @@ export async function renderEntry(el, message = '', only = '') {
       ${message ? `<p class="entry-msg">${esc(message)}</p>` : ''}
       ${choice('join', 'Entrar em uma partida', 'Tenho o ID e a senha da partida', 'primary')}
       ${choice('login', 'Entrar na minha conta', 'Para criar partidas e ver as anteriores')}
-      ${auth.registration_open ? choice('register', 'Criar conta', 'Nome, usuário e senha') : ''}
-      <button class="ghost small" data-go="admin">Sou o administrador</button></div>`;
+      ${auth.registration_open ? choice('register', 'Criar conta', 'Nome, usuário e senha') : ''}</div>`;
     el.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => form(b.dataset.go)));
   };
 

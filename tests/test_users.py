@@ -133,3 +133,59 @@ def test_registration_has_a_limit_and_survives_restart(app, tmp_path):
     assert r.status_code == 422 and "Muitos" in r.json()["detail"]
     again = users_mod.UserStore(tmp_path)
     assert len(again.list()) == users_mod.MAX_REGISTER_CLIENT and again.check("pessoa0", "senha-da-pessoa0")
+
+
+def test_account_can_be_admin(app):
+    ana, bia = member(app, "ana"), member(app, "bia")  # "senha-da-ana" tem 12 caracteres
+    boss = TestClient(app, headers={"Tailscale-Funnel-Request": "?1"})
+    assert boss.post("/api/auth/login", json={"username": "Lucaswenglarek", "password": ADMIN}).status_code == 200
+    ids = {u["username"]: u["id"] for u in boss.get("/api/users").json()["users"]}
+    assert ana.put(f"/api/users/{ids['ana']}", json={"admin": True}).status_code == 403
+    bia.put("/api/users/me/password", json={"current": "senha-da-bia", "new": "curtinha"})
+    r = boss.put(f"/api/users/{ids['bia']}", json={"admin": True})
+    assert r.status_code == 422 and "12" in r.json()["detail"]
+    assert boss.put(f"/api/users/{ids['ana']}", json={"admin": True}).status_code == 200
+    st = ana.get("/api/auth/status").json()
+    assert st["scope"] == "full" and st["user"]["admin"]
+    assert ana.get("/api/settings").status_code == 200
+    r = ana.put("/api/users/me/password", json={"current": "senha-da-ana", "new": "curtinha"})
+    assert r.status_code == 422
+    assert ana.post("/api/match", json={}).status_code == 200
+    boss.put(f"/api/users/{ids['ana']}", json={"admin": False})
+    assert ana.get("/api/settings").status_code == 403
+    assert len(ana.get("/api/matches").json()) == 1  # a partida continua sendo dela
+
+
+def test_old_account_learns_password_strength_on_login(app):
+    member(app, "ana")
+    users = app.state.core.auth.users
+    u = users._users[users.list()[0]["id"]]
+    del u["strong"]
+    with pytest.raises(users_mod.UserError):
+        users.set_admin(u["id"], True)
+    assert users.check("ana", "senha-da-ana")
+    users.set_admin(u["id"], True)
+
+
+def test_admin_user_follows_panel_rules_on_the_internet(app):
+    app.state.core.auth.set_password("curtinha")
+    net = TestClient(app, headers={"Tailscale-Funnel-Request": "?1"})
+    for name in ("", "lucaswenglarek", " Lucaswenglarek "):
+        assert net.post("/api/auth/login", json={"username": name, "password": "curtinha"}).status_code == 403
+
+
+def test_admin_name_is_reserved_but_an_older_account_still_enters(app, monkeypatch):
+    new = {"username": "Lucaswenglarek", "password": "senha-da-conta"}
+    c = TestClient(app)
+    assert c.post("/api/users/register", json=new).status_code == 422
+    with monkeypatch.context() as m:
+        m.setattr(users_mod, "_RESERVED", set())
+        assert c.post("/api/users/register", json=new).status_code == 200
+    for password, scope in (("senha-da-conta", "user"), (ADMIN, "full")):
+        assert c.post("/api/auth/login", json={**new, "password": password}).status_code == 200
+        assert c.get("/api/auth/status").json()["scope"] == scope
+    # senha do painel curta: pela internet só a conta entra
+    app.state.core.auth.set_password("curtinha")
+    net = TestClient(app, headers={"Tailscale-Funnel-Request": "?1"})
+    assert net.post("/api/auth/login", json={**new, "password": "curtinha"}).status_code == 401
+    assert net.post("/api/auth/login", json=new).status_code == 200

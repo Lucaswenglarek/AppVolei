@@ -15,6 +15,7 @@ from beach_referee.api.auth import (
     match_code,
 )
 from beach_referee.api.deps import core, from_internet, get_access
+from beach_referee.api.users import PANEL_USER
 
 router = APIRouter(prefix="/api/auth", tags=["acesso"])
 
@@ -49,17 +50,20 @@ def status(request: Request):
 class LoginIn(BaseModel):
     password: str
     code: str = ""  # ID da partida
-    username: str = ""  # conta; sem ID e sem usuário vale a senha do painel
+    username: str = ""  # conta; PANEL_USER ou vazio (sem ID): senha do painel
 
 
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response):
     st = core(request)
-    if from_internet(request) and not body.code and not body.username and not st.auth.strong:
+    panel = body.username.strip().lower() in ("", PANEL_USER)
+    weak = from_internet(request) and not st.auth.strong
+    if weak and panel and not body.code and not st.auth.users.exists(body.username):
         raise HTTPException(403, "Pela internet, a senha do painel precisa de 12 caracteres ou mais. "
                                  "Troque-a no computador, em Configurações, ou entre com o ID da partida")
     try:
-        token = st.auth.login(client_of(request), body.password, st.match_id, body.code, body.username)
+        token = st.auth.login(client_of(request), body.password, st.match_id, body.code, body.username,
+                              allow_panel=not weak)
     except AuthError as e:
         raise HTTPException(401, str(e)) from e
     if body.code.strip():  # a sessão da conta, se houver, continua
