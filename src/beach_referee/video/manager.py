@@ -39,7 +39,7 @@ class Frame:
     seq: int
     timestamp: float  # time.monotonic() da captura
     # Instante do quadro no próprio vídeo (arquivo, simulação): exato, sem a variação
-    # do relógio do sistema. None em câmeras ao vivo.
+    # do relógio do sistema. Também no celular, que informa a captura. None nas outras câmeras.
     media_ts: float | None = None
 
 
@@ -256,7 +256,7 @@ class CameraManager:
 
             with self._lock:
                 self._seq += 1
-                frame = Frame(img, self._seq, now, media_t0 + n_read * pace if pace else None)
+                frame = Frame(img, self._seq, now, media_t0 + n_read * pace if pace else source.capture_time)
                 n_read += 1
                 self._latest = frame
                 self._fps = fps

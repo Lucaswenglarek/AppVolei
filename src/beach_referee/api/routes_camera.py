@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from beach_referee.api.deps import core
+from beach_referee.api.state import AppState
 from beach_referee.video import CameraConfig, available_kinds
 from beach_referee.video.synthetic import SyntheticSource
 
@@ -18,6 +19,7 @@ router = APIRouter(prefix="/api/camera", tags=["camera"])
 KIND_LABELS = {
     "usb": "Webcam USB / placa de captura",
     "ip": "Câmera IP / celular (HTTP, MJPEG)",
+    "phone": "Celular pelo navegador (página Celular)",
     "rtsp": "Câmera de segurança / IP (RTSP)",
     "file": "Arquivo de vídeo",
     "synthetic": "Simulação (sem câmera)",
@@ -33,6 +35,15 @@ class CameraConfigIn(BaseModel):
     loop: bool = True
     name: str = ""
     save_as_default: bool = True
+
+
+def apply_camera(st: AppState, cfg: CameraConfig, save: bool = True) -> None:
+    st.match_recorder.stop()  # a gravação da partida não mistura câmeras
+    st.camera.connect(cfg)
+    st.pipeline.reset()  # cena nova: fundo e trajetórias recomeçam
+    if save:
+        st.update_settings({"camera": cfg.to_dict()})
+    st.bump()
 
 
 @router.get("/kinds")
@@ -52,11 +63,7 @@ def connect(body: CameraConfigIn, request: Request):
         cfg = CameraConfig.from_dict(body.model_dump(exclude={"save_as_default"}))
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    st.camera.connect(cfg)
-    st.pipeline.reset()  # cena nova: fundo e trajetórias recomeçam
-    if body.save_as_default:
-        st.update_settings({"camera": cfg.to_dict()})
-    st.bump()
+    apply_camera(st, cfg, body.save_as_default)
     return st.camera.status()
 
 

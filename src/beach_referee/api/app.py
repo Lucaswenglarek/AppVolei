@@ -22,11 +22,12 @@ from beach_referee.api import (
     routes_camera,
     routes_court,
     routes_match,
+    routes_phone,
     routes_replay,
     routes_validation,
     routes_vision,
 )
-from beach_referee.api.auth import COOKIE, PUBLIC_PATHS
+from beach_referee.api.auth import COOKIE, PUBLIC_PATHS, match_allows
 from beach_referee.api.deps import core
 from beach_referee.api.state import AppState
 from beach_referee.video import CameraConfig, VideoSource, create_source
@@ -76,6 +77,7 @@ def create_app(
         yield
         state.replays.stop()
         state.clips.stop()
+        state.match_recorder.stop()
         state.pipeline.stop()
         state.camera.disconnect()
 
@@ -86,13 +88,17 @@ def create_app(
     async def require_login(request: Request, call_next):
         """Com senha definida, toda a API (inclusive vídeo e imagens) exige a sessão."""
         path = request.url.path
-        if (path.startswith("/api/") and path not in PUBLIC_PATHS and state.auth.enabled
-                and not state.auth.check_token(request.cookies.get(COOKIE))):
-            return JSONResponse({"detail": "Entre com a senha do painel", "auth": True}, status_code=401)
+        if path.startswith("/api/") and path not in PUBLIC_PATHS:
+            scope = state.access(request.cookies.get(COOKIE))
+            if scope is None:
+                return JSONResponse({"detail": "Entre com a senha do painel", "auth": True}, status_code=401)
+            if scope == "match" and not match_allows(request.method, path):
+                return JSONResponse({"detail": "A senha da partida não dá acesso a isto"}, status_code=403)
         return await call_next(request)
 
     app.include_router(routes_auth.router)
     app.include_router(routes_camera.router)
+    app.include_router(routes_phone.router)
     app.include_router(routes_court.router)
     app.include_router(routes_match.router)
     app.include_router(routes_vision.router)
@@ -133,7 +139,7 @@ def create_app(
     async def ws(websocket: WebSocket):
         """Envia placar e status da câmera em tempo real para a interface."""
         st: AppState = websocket.app.state.core
-        if st.auth.enabled and not st.auth.check_token(websocket.cookies.get(COOKIE)):
+        if st.access(websocket.cookies.get(COOKIE)) is None:
             await websocket.close(code=4401)
             return
         await websocket.accept()
@@ -151,6 +157,9 @@ def create_app(
                     await websocket.send_json({"type": "match", "match": match, "version": last_version})
                 if now - last_camera >= 1.0:
                     last_camera = now
+                    if st.access(websocket.cookies.get(COOKIE)) is None:  # senha trocada ou partida encerrada
+                        await websocket.close(code=4401)
+                        return
                     await websocket.send_json({"type": "camera", "camera": st.camera.status()})
                 if now - last_vision >= 0.4:
                     last_vision = now

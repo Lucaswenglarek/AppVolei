@@ -28,7 +28,7 @@ export async function render(el) {
         </div>
         <div class="card" style="margin-top:16px">
           <div class="row"><h2 style="margin:0">Arbitragem automática</h2><span class="spacer"></span>
-            <select id="ref-mode" style="width:auto">
+            <select id="ref-mode" ${store.scope === 'match' ? 'disabled' : ''} style="width:auto">
               <option value="off">Desligada (só mostra)</option>
               <option value="assist">Assistida (operador confirma)</option>
               <option value="auto">Automática (revisão só se houver dúvida)</option>
@@ -45,10 +45,38 @@ export async function render(el) {
           <ul id="ref-log" class="small muted" style="margin:8px 0 0;padding-left:18px"></ul>
         </div>
       </section>
-      <section id="board"></section>
+      <section><div id="board"></div>
+        <div class="card" id="access" data-full style="margin-top:16px" hidden>
+          <h2>Acesso a esta partida</h2>
+          <p class="small muted" id="acc-txt"></p>
+          <form class="row" id="acc-form">
+            <input name="password" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="6" placeholder="Senha da partida" aria-label="Senha da partida" required style="flex:1;min-width:140px">
+            <button class="primary" type="submit">Salvar</button>
+            <button type="button" class="ghost danger" id="acc-del">Remover</button>
+          </form>
+        </div></section>
     </div>`;
 
   const board = el.querySelector('#board');
+
+  // senha da partida: outros celulares entram só nesta partida, para filmar ou acompanhar
+  const paintAccess = (r) => {
+    if (!r) return;
+    el.querySelector('#access').hidden = !store.match;
+    el.querySelector('#acc-del').hidden = !r.enabled;
+    el.querySelector('#acc-txt').textContent = r.enabled
+      ? 'Com senha própria. Quem entrar com ela pode filmar ou acompanhar só esta partida. Salvar outra senha tira quem já entrou.'
+      : 'Crie uma senha para outros celulares filmarem ou acompanharem só esta partida, sem a senha do painel.';
+  };
+  const setAccess = async (password, msg) => {
+    const r = await attempt(() => api('/api/auth/match', { method: 'PUT', body: { password } }), msg);
+    if (r) { el.querySelector('#acc-form').reset(); paintAccess(r); }
+  };
+  if (store.scope !== 'match') {
+    api('/api/auth/match').then(paintAccess).catch(() => {});
+    el.querySelector('#acc-form').addEventListener('submit', (e) => { e.preventDefault(); setAccess(e.target.password.value, 'Senha da partida definida'); });
+    el.querySelector('#acc-del').addEventListener('click', () => setAccess('', 'Senha da partida removida'));
+  }
 
   const paint = () => {
     const m = store.match;
@@ -116,15 +144,15 @@ export async function render(el) {
         <button id="undo" ${m.points.length ? '' : 'disabled'}>↶ Desfazer último</button>
         <button id="swap" ${finished ? 'disabled' : ''}>⇄ Trocar lados</button>
         ${paused ? '<button id="resume" class="primary">▶ Retomar</button>' : `<button id="pause" ${finished ? 'disabled' : ''}>❚❚ Pausar</button>`}
-        <button id="end" class="danger" ${finished ? 'disabled' : ''}>■ Encerrar</button>
-        <button id="reset" class="ghost">Reiniciar</button>
-        <button id="close" class="ghost">Sair</button>
+        <button id="end" data-full class="danger" ${finished ? 'disabled' : ''}>■ Encerrar</button>
+        <button id="reset" data-full class="ghost">Reiniciar</button>
+        <button id="close" data-full class="ghost">Sair</button>
       </div>
       <p class="small muted" style="margin-top:10px"><span class="kbd">←</span> <span class="kbd">→</span> ponto do lado ·
         <span class="kbd">Z</span> desfazer · <span class="kbd">?</span> todos os atalhos</p>
       <div class="card" style="margin-top:12px">
         <div class="row"><h2 style="margin:0">Histórico de pontos</h2><span class="spacer"></span>
-          <a class="small" href="/api/matches/${encodeURIComponent(m.id)}/report.csv">Exportar CSV</a></div>
+          <a class="small" data-full href="/api/matches/${encodeURIComponent(m.id)}/report.csv">Exportar CSV</a></div>
         <ul class="points">${list || '<li class="empty">Nenhum ponto ainda. Use +1 ponto ou as setas ← →.</li>'}</ul>
       </div>`;
 

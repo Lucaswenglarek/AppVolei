@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 from beach_referee.video.base import CameraConfig, SourceKind, VideoSource
 from beach_referee.video.opencv_source import OpenCVSource
+from beach_referee.video.phone_source import PhoneSource
 from beach_referee.video.synthetic import SyntheticSource
 
 SourceFactory = Callable[[CameraConfig], VideoSource]
@@ -45,6 +46,7 @@ register_source(
     SourceKind.RTSP.value,
     lambda c: OpenCVSource(c.source, c.width, c.height, c.fps, label=c.name),
 )
+register_source(SourceKind.PHONE.value, lambda c: PhoneSource(label=c.name))
 register_source(
     SourceKind.FILE.value,
     lambda c: OpenCVSource(c.source, is_file=True, loop=c.loop, label=c.name),

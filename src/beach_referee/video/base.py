@@ -19,6 +19,7 @@ class SourceKind(str, Enum):
     USB = "usb"  # webcam USB / placa de captura HDMI (índice 0, 1, ...)
     IP = "ip"  # câmera IP / celular com app de streaming (URL http/https/MJPEG)
     RTSP = "rtsp"  # câmera de segurança / IP com RTSP (rtsp://...)
+    PHONE = "phone"  # celular pelo navegador (página Celular do painel)
     FILE = "file"  # arquivo de vídeo gravado (análise posterior / testes)
     SYNTHETIC = "synthetic"  # cena simulada, para testar sem câmera (ex.: no Cloud)
 
@@ -88,6 +89,12 @@ class VideoSource(ABC):
 
     @property
     def nominal_fps(self) -> float | None:
+        return None
+
+    @property
+    def capture_time(self) -> float | None:
+        """Instante (escala do time.monotonic) em que o último quadro foi capturado, quando a
+        própria câmera informa. None: vale o instante da chegada."""
         return None
 
     @property

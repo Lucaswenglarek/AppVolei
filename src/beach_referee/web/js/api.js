@@ -26,6 +26,7 @@ export const store = {
   camera: null,
   vision: null,
   connected: false,
+  scope: 'full', // 'match' = entrou com a senha da partida
   listeners: new Set(),
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
   emit(kind) { for (const fn of this.listeners) { try { fn(kind, this); } catch (e) { console.error(e); } } },
@@ -43,7 +44,8 @@ export function startLive() {
       if (msg.type === 'camera') { store.camera = msg.camera; store.emit('camera'); }
       if (msg.type === 'vision') { store.vision = msg.vision; store.emit('vision'); }
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
+      if (ev.code === 4401) { store.connected = false; window.dispatchEvent(new Event('auth-required')); return; }
       store.connected = false; store.emit('connection');
       setTimeout(connect, retry); retry = Math.min(retry * 2, 5000);
     };

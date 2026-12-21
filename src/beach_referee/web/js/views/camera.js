@@ -3,6 +3,7 @@ import { api, attempt, esc, store, cameraLevel } from '../api.js';
 const HELP = {
   usb: { label: 'Índice da câmera', ph: '0', help: 'Webcam USB ou placa de captura HDMI. 0 = primeira câmera, 1 = segunda...' },
   ip: { label: 'URL do vídeo', ph: 'http://192.168.0.20:8080/video', help: 'Câmera IP (MJPEG/HTTP) ou celular com app de câmera IP (ex.: "IP Webcam" no Android). O celular é apenas uma opção.' },
+  phone: { label: 'Fonte', ph: '(não se aplica)', help: 'No celular, abra o painel, entre na página Celular e toque em Começar a filmar. A câmera é trocada sozinha.' },
   rtsp: { label: 'Endereço RTSP', ph: 'rtsp://usuario:senha@192.168.0.50:554/stream1', help: 'Câmeras de segurança/IP. Consulte o manual do fabricante para o caminho do stream principal.' },
   file: { label: 'Caminho do arquivo', ph: 'C:\\videos\\partida.mp4', help: 'Vídeo gravado (no computador onde o servidor roda). Útil para testes e análise posterior.' },
   synthetic: { label: 'Fonte', ph: '(não se aplica)', help: 'Cena simulada de quadra com bola. Permite testar tudo sem câmera, inclusive no ambiente Cloud.' },
@@ -61,7 +62,7 @@ export async function render(el) {
     el.querySelector('#src-label').textContent = h.label;
     el.querySelector('#src-help').textContent = h.help;
     form.source.placeholder = h.ph;
-    form.source.disabled = form.kind.value === 'synthetic';
+    form.source.disabled = ['synthetic', 'phone'].includes(form.kind.value);
     el.querySelector('#loop-field').style.display = form.kind.value === 'file' ? '' : 'none';
   };
   form.kind.addEventListener('change', syncKind);

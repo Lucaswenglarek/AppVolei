@@ -1,17 +1,19 @@
-// Roteador simples por hash: #/, #/match, #/camera, #/court, #/analysis, #/validation, #/history, #/settings
+// Roteador simples por hash: #/, #/match, #/camera, #/phone, #/court, #/analysis, #/validation, #/history, #/settings
 import { api, esc, store, startLive, cameraLevel, missingImages } from './api.js';
 import * as home from './views/home.js';
 import * as match from './views/match.js';
 import * as camera from './views/camera.js';
+import * as phone from './views/phone.js';
 import * as court from './views/court.js';
 import * as analysis from './views/analysis.js';
 import * as history from './views/history.js';
 import * as validation from './views/validation.js';
+import * as guest from './views/guest.js';
 import * as settings from './views/settings.js';
 
-const routes = { '': home, match, camera, court, analysis, validation, history, settings };
+const routes = { '': home, match, camera, phone, court, analysis, validation, history, settings };
 const TITLES = {
-  '': 'Início', match: 'Partida', camera: 'Câmera', court: 'Quadra', analysis: 'Análise da bola',
+  '': 'Início', match: 'Partida', camera: 'Câmera', phone: 'Celular', court: 'Quadra', analysis: 'Análise da bola',
   validation: 'Validação', history: 'Histórico', settings: 'Configurações',
 };
 const view = document.getElementById('view');
@@ -20,7 +22,8 @@ let currentRoute = '';
 
 async function route() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
-  const mod = routes[name] || home;
+  const isGuest = store.scope === 'match';
+  const mod = isGuest ? ({ match, phone }[name] || guest) : (routes[name] || home);
   if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.error(e); } }
   cleanup = null;
   view.innerHTML = '';
@@ -62,6 +65,7 @@ function updateNav() {
 }
 
 async function refreshCourtDot() {
+  if (store.scope === 'match') return;
   const c = await api('/api/court').catch(() => null);
   const dot = document.getElementById('dot-court');
   if (!c) return;
@@ -129,7 +133,7 @@ function showLogin(message = '') {
   document.getElementById('logout').hidden = true;
   view.innerHTML = `<section class="card login-card">
       <h1>Entrar</h1>
-      <p class="muted">Este painel tem senha. Peça a senha a quem opera o sistema.</p>
+      <p class="muted">Use a senha do painel ou a senha da partida. Peça a quem opera o sistema.</p>
       <form id="login" class="stack">
         <div><label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required autofocus></div>
         <p id="login-err" class="small" style="color:var(--bad)">${esc(message)}</p>
@@ -161,6 +165,8 @@ async function boot() {
   const auth = await api('/api/auth/status').catch(() => ({ enabled: false, logged_in: true }));
   document.getElementById('logout').hidden = !(auth.enabled && auth.logged_in);
   if (auth.enabled && !auth.logged_in) { needLogin = true; showLogin(); return; }
+  store.scope = auth.scope || 'full';
+  document.body.classList.toggle('guest', store.scope === 'match');
   store.on(updateIndicators);
   store.on(updateNav);
   window.addEventListener('hashchange', () => { if (!needLogin) route(); });

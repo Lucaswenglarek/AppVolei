@@ -23,8 +23,9 @@ def _set_cookie(request: Request, resp: Response, token: str) -> None:
 
 @router.get("/status")
 def status(request: Request):
-    auth = core(request).auth
-    return {**auth.status(), "logged_in": auth.check_token(request.cookies.get(COOKIE))}
+    st = core(request)
+    scope = st.access(request.cookies.get(COOKIE))
+    return {**st.auth.status(), "logged_in": scope is not None, "scope": scope}
 
 
 class LoginIn(BaseModel):
@@ -34,7 +35,8 @@ class LoginIn(BaseModel):
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response):
     try:
-        token = core(request).auth.login(_client(request), body.password)
+        st = core(request)
+        token = st.auth.login(_client(request), body.password, st.match_id)
     except AuthError as e:
         raise HTTPException(401, str(e)) from e
     _set_cookie(request, response, token)
@@ -64,6 +66,32 @@ def set_password(body: PasswordIn, request: Request, response: Response):
         raise HTTPException(422, str(e)) from e
     _set_cookie(request, response, auth.issue_token())  # quem trocou continua dentro
     return auth.status()
+
+
+class MatchPasswordIn(BaseModel):
+    password: str = ""  # vazio = remover
+
+
+@router.get("/match")
+def match_access(request: Request):
+    st = core(request)
+    return {"enabled": st.match_id is not None and st.auth.match_id == st.match_id}
+
+
+@router.put("/match")
+def set_match_access(body: MatchPasswordIn, request: Request):
+    """Senha só para a partida em andamento. Definir de novo encerra quem entrou com a anterior."""
+    st = core(request)
+    if st.match_id is None:
+        raise HTTPException(409, "Nenhuma partida em andamento")
+    try:
+        if body.password:
+            st.auth.set_match_password(st.match_id, body.password)
+        else:
+            st.auth.clear_match_password()
+    except AuthError as e:
+        raise HTTPException(422, str(e)) from e
+    return match_access(request)
 
 
 class RemoveIn(BaseModel):

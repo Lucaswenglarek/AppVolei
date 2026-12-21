@@ -14,7 +14,7 @@ import numpy as np
 
 from beach_referee.api.auth import AuthManager
 from beach_referee.court import CalibrationError, CourtCalibration
-from beach_referee.recording import ClipRecorder, ReplayBuffer
+from beach_referee.recording import ClipRecorder, MatchRecorder, ReplayBuffer
 from beach_referee.referee import RefereeEngine
 from beach_referee.scoring import Match
 from beach_referee.storage import CourtRepository, MatchRepository, SettingsRepository
@@ -65,6 +65,18 @@ class AppState:
         self.replays = ReplayBuffer(self.data_dir / "replays")
         self.replays.enabled = bool(self.settings.get("replay_enabled", True))
         self.camera.add_frame_listener(self.replays.on_frame)
+        self.match_recorder = MatchRecorder(self.data_dir / "videos")  # partida inteira
+        self.camera.add_frame_listener(self.match_recorder.on_frame)
+
+    # ----------------------------------------------------------------- acesso
+    @property
+    def match_id(self) -> str | None:
+        m = self.match
+        return m.id if m else None
+
+    def access(self, token: str | None) -> str | None:
+        """"full", "match" (senha da partida em andamento) ou None."""
+        return self.auth.scope(token, self.match_id)
 
     # ---------------------------------------------------------------- análise
     def _meta(self) -> dict[str, Any]:

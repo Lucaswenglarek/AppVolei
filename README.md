@@ -207,8 +207,8 @@ Windows a cada envio.
 - O registro de contatos guarda os 500 mais recentes: revisões antigas de uma partida longa
   podem ficar sem imagem ("imagem indisponível"); o replay do lance continua disponível.
 - O replay guarda só os últimos 8 s: decisões que chegam muito tarde (ou um pedido manual
-  depois de mais de ~6 s) ficam com o trecho incompleto. A gravação da partida inteira
-  (3 modos de gravação) ainda não existe.
+  depois de mais de ~6 s) ficam com o trecho incompleto. A partida inteira pode ser
+  gravada na página *Celular*.
 - **Nenhum vídeo de quadra real foi medido ainda.** As ferramentas da Fase 5 existem;
   os números deste documento são todos da simulação (com e sem perturbações).
 - Teste de estresse (simulação): **nenhum ponto automático errado** em nenhuma perturbação
@@ -263,7 +263,7 @@ Windows a cada envio.
   de praia é fornecido**. O YOLO genérico (classe "sports ball") pode ser testado,
   mas costuma falhar com bola pequena e distante.
 - Os clipes usam MJPG (~4 MB/s em 720p): servem para trechos, não para a partida inteira.
-- Gravação da partida completa e revisão em vídeo ainda não existem (Fase 6).
+- A gravação da partida completa existe com o celular como câmera, sem som.
 - A calibração usa um modelo de câmera sem distorção de lente. Lentes grande-angulares
   (olho de peixe) precisarão de correção de distorção. Sem ela, a câmera 3D pode não
   ser estimada (o sistema avisa e usa só a homografia, com menos precisão).
@@ -273,6 +273,7 @@ Windows a cada envio.
 
 ## Documentação
 - [Arquitetura e decisões técnicas](docs/ARQUITETURA.md)
+- [Celular como câmera e senha por partida](docs/CELULAR.md)
 - [Acesso remoto pelo Tailscale](docs/TAILSCALE.md)
 - [Equipamentos para testes](docs/EQUIPAMENTOS.md)
 - [Guia de gravação para validação](docs/GRAVACAO.md)

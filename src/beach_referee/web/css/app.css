@@ -262,3 +262,20 @@ button.icon { padding: 4px 8px; min-width: 30px; justify-content: center; }
 .rev-conf { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .conf-bar { width: 70px; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; display: inline-block; }
 .conf-bar span { display: block; height: 100%; background: var(--warn); }
+
+/* ---------- celular como câmera ---------- */
+.phone-cam { position: relative; background: #000; border-radius: var(--radius); overflow: hidden; min-height: 180px; }
+.phone-cam video { display: block; width: 100%; max-height: 70vh; object-fit: contain; }
+.phone-score { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(11, 17, 24, .8); white-space: nowrap; }
+.phone-score b { font-size: 20px; color: var(--sand); }
+.phone-hint { position: absolute; inset: auto 0 12px; text-align: center; padding: 0 12px; text-shadow: 0 1px 4px #000; }
+
+/* ---------- acesso só à partida ---------- */
+body.guest [data-full], body.guest #nav { display: none !important; }
+.role-card { display: block; color: var(--text); text-decoration: none; padding: 28px 24px; }
+.role-card:hover, .role-card:focus-visible { border-color: var(--sand); }
+body.guest #shortcuts { display: none; }
+@media (max-width: 900px) {
+  .match-layout { grid-template-columns: minmax(0, 1fr); }
+  .match-layout > section { min-width: 0; }
+}
