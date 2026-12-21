@@ -1,7 +1,7 @@
 """Vídeos por partida, vistos só por quem criou, e partida só com placar."""
 
 import logging
-import os
+import sys
 import time
 from types import SimpleNamespace
 
@@ -108,7 +108,7 @@ def test_match_of_ignores_other_files():
     assert match_of("treino.mp4") is None
 
 
-def test_recording_plays_in_browsers_on_windows(tmp_path):
+def test_recording_plays_in_browsers(tmp_path):
     rec = MatchRecorder(tmp_path)
     rec.start("20261221-221312-ab12")
     film(rec, 60)
@@ -121,8 +121,7 @@ def test_recording_plays_in_browsers_on_windows(tmp_path):
         frames += 1
     cap.release()
     assert abs(frames - 60) <= 1
-    if os.name == "nt":
-        assert code in ("h264", "avc1"), code
+    assert code in ("h264", "avc1"), code
 
 
 def test_waiting_for_phone_is_not_an_error_and_logs_once(caplog):
@@ -143,3 +142,11 @@ def test_waiting_for_phone_is_not_an_error_and_logs_once(caplog):
         mgr.disconnect()
     assert st["state"] == "waiting" and st["reconnects"] == 0
     assert sum("Esperando o celular" in r.getMessage() for r in caplog.records) == 1
+
+
+def test_recording_still_works_without_h264(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "av", None)  # como se a biblioteca faltasse
+    rec = MatchRecorder(tmp_path)
+    rec.start()
+    film(rec)
+    assert rec.stop()["error"] is None and len(list(tmp_path.glob("*.mp4"))) == 1

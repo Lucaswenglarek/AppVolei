@@ -6,14 +6,12 @@
   computador desligar no meio, só a parte em andamento se perde.
 - Os arquivos vão para `data/videos`. O nome leva o ID da partida: é por ele que o vídeo
   aparece no *Histórico* de quem a criou. Gravação sem partida só aparece em *Validação*.
-- H.264 quando o sistema tem o codificador (Windows e macOS): toca no navegador. Senão,
-  MPEG-4 Parte 2, para baixar.
+- H.264 (PyAV), que toca no navegador. Sem a biblioteca, MPEG-4 Parte 2, para baixar.
 """
 
 from __future__ import annotations
 
 import logging
-import os
 import queue
 import re
 import shutil
@@ -24,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import cv2
+import numpy as np
 
 log = logging.getLogger(__name__)
 
@@ -38,17 +37,43 @@ def match_of(name: str) -> str | None:
     return m.group(1) if m else None
 
 
-def open_writer(path: Path, fps: float, size: tuple[int, int]) -> cv2.VideoWriter:
-    tries = [(cv2.CAP_MSMF, "H264")] if os.name == "nt" else [(cv2.CAP_AVFOUNDATION, "avc1")]
-    for api, codec in [*tries, (cv2.CAP_ANY, "mp4v")]:
+class _H264Writer:
+    """MP4 em H.264 (PyAV): toca em qualquer navegador e celular."""
+
+    def __init__(self, path: Path, fps: float, size: tuple[int, int]) -> None:
+        import av
+
+        self._av = av
+        self._size = (size[0] // 2 * 2, size[1] // 2 * 2)  # H.264 pede lados pares
+        self._out = av.open(str(path), "w", options={"movflags": "faststart"})
+        s = self._out.add_stream("libx264", rate=round(fps))
+        s.width, s.height = self._size
+        s.pix_fmt = "yuv420p"
+        s.options = {"preset": "veryfast", "crf": "23", "g": str(round(fps * 2))}
+        self._stream = s
+
+    def write(self, img) -> None:
+        w, h = self._size
+        frame = self._av.VideoFrame.from_ndarray(np.ascontiguousarray(img[:h, :w]), format="bgr24")
+        self._out.mux(self._stream.encode(frame))
+
+    def release(self) -> None:
         try:
-            w = cv2.VideoWriter(str(path), api, cv2.VideoWriter_fourcc(*codec), fps, size)
-        except cv2.error:
-            continue
-        if w.isOpened():
-            return w
-        w.release()
-    raise RuntimeError("Não foi possível criar o arquivo de vídeo")
+            self._out.mux(self._stream.encode(None))
+        finally:
+            self._out.close()
+
+
+def open_writer(path: Path, fps: float, size: tuple[int, int]):
+    try:
+        return _H264Writer(path, fps, size)
+    except Exception as e:  # noqa: BLE001 - biblioteca ausente ou bloqueada: ainda grava
+        log.warning("Sem H.264 (%s): o vídeo pode não abrir no navegador, só baixando. "
+                    "Rode: python -m pip install -e .", e)
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
+    if not w.isOpened():
+        raise RuntimeError("Não foi possível criar o arquivo de vídeo")
+    return w
 
 
 class MatchRecorder:
@@ -154,8 +179,8 @@ class MatchRecorder:
         def close() -> None:
             nonlocal writer
             if writer is not None:
-                writer.release()
-                writer = None
+                w, writer = writer, None
+                w.release()
                 tmp.replace(final)
                 self._files.append(final.name)
 
